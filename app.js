@@ -1,0 +1,1022 @@
+/* ============================================================================
+ * PORTAL WEBSITE BIM 8D K3 — APLIKASI UTAMA (app.js)
+ * Fitur:
+ *  - Embed Dashboard Power BI Publish to Web (5 halaman)
+ *  - Info Lapangan Live (Cuaca Open-Meteo API + Grafik Angin per Jam CSA 8 m/s)
+ *  - Mode Publik (Hanya Lihat) vs Mode Edit HSE (Terproteksi Password)
+ *  - Sinkronisasi Cloud Real-Time via Google Sheets + Apps Script (Gratis)
+ *    dengan fallback otomatis Mode Lokal Browser
+ * ============================================================================ */
+
+const JOBS = [
+  { kode: "BP",   nama: "Bored Pile",           doc: "JSA-0003 Rev. 00", hse: "M. Chotib Ridwan (HSE)" },
+  { kode: "PCPH", nama: "Pile Cap - Pier Head", doc: "JSA-0001 Rev. 02", hse: "M. Chotib Ridwan (HSE)" },
+  { kode: "GD",   nama: "Erection Girder",      doc: "WMS-0005 Rev. 04", hse: "Hana Fatma (HSE)" },
+  { kode: "DF",   nama: "Diafragma",            doc: "JSA-0004 Rev. 01", hse: "M. Chotib Ridwan (HSE)" },
+  { kode: "SL",   nama: "Slab Lantai",          doc: "JSA-0002 Rev. 00", hse: "M. Chotib Ridwan (HSE)" }
+];
+
+const DEFAULT_KONDISI = [
+  { id:"K-01", kode:"BP",   kel:"Lalu lintas", item:"Titik dekat jalan aktif dijaga Flagman (BP-01)", status:"Lancar" },
+  { id:"K-02", kode:"BP",   kel:"Lalu lintas", item:"Pagar pelindung kendaraan & terpal bak truk terpasang", status:"Ya" },
+  { id:"K-03", kode:"BP",   kel:"Lalu lintas", item:"Muatan material tidak ODOL & drop alat di lokasi aman", status:"Lancar" },
+  { id:"K-04", kode:"BP",   kel:"Area kerja",  item:"Commisioning rig bor & SIO operator aktif (BP-03)", status:"Ya" },
+  { id:"K-05", kode:"BP",   kel:"Area kerja",  item:"Pengendalian debu & cairan bentonite tidak tumpah", status:"Ya" },
+  { id:"K-06", kode:"BP",   kel:"Area kerja",  item:"Barikade, rambu K3 & proteksi galian terpasang", status:"Ya" },
+  { id:"K-07", kode:"BP",   kel:"Area kerja",  item:"Isolasi kabel diperiksa & jalur kabel memakai hanger", status:"Ya" },
+  { id:"K-08", kode:"PCPH", kel:"Lalu lintas", item:"Titik dekat jalan aktif & pekerjaan dijaga Flagman", status:"Lancar" },
+  { id:"K-09", kode:"PCPH", kel:"Lalu lintas", item:"Jalur truk mixer terpisah dari mobilisasi pekerja", status:"Lancar" },
+  { id:"K-10", kode:"PCPH", kel:"Lalu lintas", item:"Area transfer material steril & terbarikade", status:"Lancar" },
+  { id:"K-11", kode:"PCPH", kel:"Area kerja",  item:"Life line, safety net & full body harness double lanyard", status:"Ya" },
+  { id:"K-12", kode:"PCPH", kel:"Area kerja",  item:"Checklist area ketinggian & proteksi benda tajam dicek", status:"Ya" },
+  { id:"K-13", kode:"PCPH", kel:"Area kerja",  item:"Eye wash air bersih mengalir tersedia saat pengecoran", status:"Ya" },
+  { id:"K-14", kode:"PCPH", kel:"Area kerja",  item:"Tatakan cor anti-tumpahan & water tank truck standby", status:"Ya" },
+  { id:"K-15", kode:"GD",   kel:"Lalu lintas", item:"Koordinasi Dishub, Kepolisian & Flagman Jl. Suparjan", status:"Lancar" },
+  { id:"K-16", kode:"GD",   kel:"Lalu lintas", item:"Jalur mobilisasi multiaxle dari stockyard bebas hambatan", status:"Lancar" },
+  { id:"K-17", kode:"GD",   kel:"Lalu lintas", item:"Pengalihan arus & jalur alternatif terkendali (GD-04)", status:"Terkendali" },
+  { id:"K-18", kode:"GD",   kel:"Area kerja",  item:"Lifting plan, SIO operator & SILO alat berat valid", status:"Ya" },
+  { id:"K-19", kode:"GD",   kel:"Area kerja",  item:"Sling & lifting gear SF minimal 5 lulus P2H (GD-05)", status:"Ya" },
+  { id:"K-20", kode:"GD",   kel:"Area kerja",  item:"Restricted area, rambu K3 & radius swing crane steril", status:"Ya" },
+  { id:"K-21", kode:"GD",   kel:"Area kerja",  item:"Anemometer pierhead (maks 8 m/s) & penerangan >= 100 lux", status:"Ya" },
+  { id:"K-22", kode:"DF",   kel:"Lalu lintas", item:"Titik dekat jalan aktif dijaga Flagman (DF-01)", status:"Lancar" },
+  { id:"K-23", kode:"DF",   kel:"Lalu lintas", item:"Jalur truk mixer terpisah dari mobilisasi pekerja (DF-04)", status:"Lancar" },
+  { id:"K-24", kode:"DF",   kel:"Lalu lintas", item:"Pengisian material tidak ODOL & bak truk berterpal", status:"Lancar" },
+  { id:"K-25", kode:"DF",   kel:"Area kerja",  item:"Penyalur petir radius 150 m & pantauan kecepatan angin", status:"Ya" },
+  { id:"K-26", kode:"DF",   kel:"Area kerja",  item:"Life line, safety net & full body harness double lanyard", status:"Ya" },
+  { id:"K-27", kode:"DF",   kel:"Area kerja",  item:"Eye wash darurat & tatakan cor anti-tumpahan siap", status:"Ya" },
+  { id:"K-28", kode:"DF",   kel:"Area kerja",  item:"Checklist area ketinggian & housekeeping area diafragma", status:"Ya" },
+  { id:"K-29", kode:"SL",   kel:"Lalu lintas", item:"Titik dekat jalan aktif dijaga Flagman (SL-01)", status:"Lancar" },
+  { id:"K-30", kode:"SL",   kel:"Lalu lintas", item:"Jalur truk mixer & mobilisasi material tertib & terbarikade", status:"Lancar" },
+  { id:"K-31", kode:"SL",   kel:"Lalu lintas", item:"Pagar pelindung kendaraan & terpal bak truk terpasang", status:"Lancar" },
+  { id:"K-32", kode:"SL",   kel:"Area kerja",  item:"Penyalur petir radius 150 m & pantauan kecepatan angin", status:"Ya" },
+  { id:"K-33", kode:"SL",   kel:"Area kerja",  item:"Pemasangan steel deck, life line & safety net terverifikasi", status:"Ya" },
+  { id:"K-34", kode:"SL",   kel:"Area kerja",  item:"Full body harness double lanyard & APD pengecoran lengkap", status:"Ya" },
+  { id:"K-35", kode:"SL",   kel:"Area kerja",  item:"Eye wash darurat, tatakan cor & housekeeping tepi slab", status:"Ya" }
+];
+
+const DEFAULT_CATATAN = [
+  { id:"C-01", kode:"BP",   jam:"07:30", pelapor:"M. Chotib Ridwan (HSE)",   catatan:"TBM & orientasi medan awal sebelum pengeboran Wash Drilling (JSA-0003 Rev. 00)" },
+  { id:"C-02", kode:"BP",   jam:"08:30", pelapor:"Construction Manager",     catatan:"Commisioning rig bor, verifikasi SIO operator & pengendalian cairan bentonite" },
+  { id:"C-03", kode:"BP",   jam:"10:00", pelapor:"HSE & Supervisor",         catatan:"Flagman aktif di tepi jalan, jalur kabel memakai hanger & housekeeping galian terjaga" },
+  { id:"C-04", kode:"PCPH", jam:"07:30", pelapor:"M. Chotib Ridwan (HSE)",   catatan:"TBM & pengecekan APD kerja ketinggian (full body harness double lanyard) JSA-0001 Rev. 02" },
+  { id:"C-05", kode:"PCPH", jam:"09:00", pelapor:"Construction Manager",     catatan:"Checklist area ketinggian, instalasi life line, safety net & barikade transfer material" },
+  { id:"C-06", kode:"PCPH", jam:"10:30", pelapor:"HSE & Supervisor",         catatan:"Eye wash air bersih mengalir, tatakan cor & water tank truck siap sebelum pengecoran" },
+  { id:"C-07", kode:"GD",   jam:"07:30", pelapor:"Hana Fatma (HSE)",         catatan:"TBM & penyampaian Work Method Statement Erection Girder P3-P4 Jl. Suparjan (WMS-0005 Rev. 04)" },
+  { id:"C-08", kode:"GD",   jam:"09:15", pelapor:"Tim Erector & Konstruksi", catatan:"Commissioning & P2H crane, multiaxle, sling dan lifting gear SF minimal 5 selesai" },
+  { id:"C-09", kode:"GD",   jam:"10:00", pelapor:"Hana Fatma (HSE)",         catatan:"Pantauan angin via Open-Meteo & anemometer pierhead <= 8 m/s, pencahayaan >= 100 lux, izin angkat aktif" },
+  { id:"C-10", kode:"DF",   jam:"07:30", pelapor:"M. Chotib Ridwan (HSE)",   catatan:"TBM bahaya angin kencang, petir & kerja ketinggian diafragma (JSA-0004 Rev. 01)" },
+  { id:"C-11", kode:"DF",   jam:"09:00", pelapor:"Construction Manager",     catatan:"Pemeriksaan bekisting, pembesian, penyalur petir radius 150 m & instalasi safety net" },
+  { id:"C-12", kode:"DF",   jam:"10:30", pelapor:"HSE & Supervisor",         catatan:"Tatakan cor anti-tumpahan, eye wash darurat & jalur truk mixer terpisah siap digunakan" },
+  { id:"C-13", kode:"SL",   jam:"07:30", pelapor:"M. Chotib Ridwan (HSE)",   catatan:"TBM persiapan pemasangan steel deck & bar bending slab lantai (JSA-0002 Rev. 00)" },
+  { id:"C-14", kode:"SL",   jam:"09:00", pelapor:"Construction Manager",     catatan:"Inspeksi life line, safety net, penyalur petir radius 150 m & pantauan kecepatan angin" },
+  { id:"C-15", kode:"SL",   jam:"10:30", pelapor:"HSE & Supervisor",         catatan:"Verifikasi metode pengecoran, grooving, curing compound & barikade tepi jembatan" }
+];
+
+const DEFAULT_HOURLY_WIND = [
+  { jam: "06:00", angin: 2.6 }, { jam: "07:00", angin: 2.9 }, { jam: "08:00", angin: 3.4 },
+  { jam: "09:00", angin: 3.9 }, { jam: "10:00", angin: 3.5 }, { jam: "11:00", angin: 2.4 },
+  { jam: "12:00", angin: 1.8 }, { jam: "13:00", angin: 2.5 }, { jam: "14:00", angin: 2.9 },
+  { jam: "15:00", angin: 3.4 }, { jam: "16:00", angin: 4.0 }, { jam: "17:00", angin: 3.2 },
+  { jam: "18:00", angin: 2.1 }
+];
+
+// ==================== STATE ====================
+const CFG = window.BIM8D_CONFIG || {};
+let state = {
+  activeTab: "dashboard",
+  activeJob: "ALL",
+  isUnlocked: false,
+  sessionPassword: "",
+  kondisi: [],
+  catatan: [],
+  keputusan: { ALL: "Otomatis", BP: "Otomatis", PCPH: "Otomatis", GD: "Otomatis", DF: "Otomatis", SL: "Otomatis" },
+  weather: {
+    cuaca: "Berawan",
+    suhu: 28,
+    terasa: 31,
+    lembap: 76,
+    angin: 2.8,
+    hujan: 0.0,
+    waktu: "Memuat...",
+    live: false,
+    hourly: DEFAULT_HOURLY_WIND
+  },
+  cloudSynced: false,
+  busy: false
+};
+
+// ==================== HELPERS ====================
+function getPbiUrl() {
+  const fromCfg = (CFG.POWERBI_EMBED_URL || "").trim();
+  const fromLocal = (localStorage.getItem("bim8d_pbi_url") || "").trim();
+  return fromCfg || fromLocal;
+}
+
+function getGasUrl() {
+  const fromCfg = (CFG.APPS_SCRIPT_URL || "").trim();
+  const fromLocal = (localStorage.getItem("bim8d_gas_url") || "").trim();
+  return fromCfg || fromLocal;
+}
+
+function isValidHttpsUrl(u) {
+  try {
+    const parsed = new URL(u);
+    return parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function escHtml(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function jobName(kode) {
+  const j = JOBS.find(x => x.kode === kode);
+  return j ? j.nama : kode;
+}
+
+function statusClass(s) {
+  if (["Lancar", "Terkendali", "Aman", "Ya"].includes(s)) return "ok";
+  if (["Padat", "Perlu dicek"].includes(s)) return "warn";
+  return "stop";
+}
+
+function todayIso() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+let toastTimer = null;
+function showToast(msg, type = "ok") {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.className = `toast show ${type}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = "toast"; }, 3400);
+}
+
+// Pure-JS SHA-256 (FIPS 180-4) — works reliably even on file:// without crypto.subtle
+function sha256Hex(ascii) {
+  function rightRotate(value, amount) {
+    return (value >>> amount) | (value << (32 - amount));
+  }
+  const mathPow = Math.pow;
+  const maxWord = mathPow(2, 32);
+  let result = "";
+  const words = [];
+  const utf8 = unescape(encodeURIComponent(ascii));
+  const bitLen = utf8.length * 8;
+  const hash = [];
+  const k = [];
+  let primeCounter = 0;
+  const isComposite = {};
+  for (let candidate = 2; primeCounter < 64; candidate++) {
+    if (!isComposite[candidate]) {
+      for (let i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+      hash[primeCounter] = (mathPow(candidate, 0.5) * maxWord) | 0;
+      k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
+    }
+  }
+  let str = utf8 + "\x80";
+  while ((str.length % 64) - 56) str += "\x00";
+  for (let i = 0; i < str.length; i++) {
+    const j = str.charCodeAt(i);
+    words[i >> 2] |= j << ((3 - i) % 4) * 8;
+  }
+  words[words.length] = (bitLen / maxWord) | 0;
+  words[words.length] = bitLen | 0;
+  for (let j = 0; j < words.length;) {
+    const w = words.slice(j, (j += 16));
+    const oldHash = hash.slice(0);
+    for (let i = 0; i < 64; i++) {
+      const w15 = w[i - 15], w2 = w[i - 2];
+      const a = hash[0], e = hash[4];
+      const temp1 = hash[7]
+        + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25))
+        + ((e & hash[5]) ^ ((~e) & hash[6]))
+        + k[i]
+        + (w[i] = (i < 16) ? w[i] : (
+            w[i - 16]
+            + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3))
+            + w[i - 7]
+            + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))
+          ) | 0);
+      const temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22))
+        + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+      hash.unshift((temp1 + temp2) | 0);
+      hash[4] = (hash[4] + temp1) | 0;
+      hash.pop();
+    }
+    for (let i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+  }
+  for (let i = 0; i < 8; i++) {
+    for (let j = 3; j + 1; j--) {
+      const b = (hash[i] >> (j * 8)) & 255;
+      result += ((b < 16) ? "0" : "") + b.toString(16);
+    }
+  }
+  return result;
+}
+
+// ==================== STORAGE & CLOUD SYNC ====================
+function loadLocalState() {
+  try {
+    const k = JSON.parse(localStorage.getItem("bim8d_portal_kondisi") || "null");
+    const c = JSON.parse(localStorage.getItem("bim8d_portal_catatan") || "null");
+    const p = JSON.parse(localStorage.getItem("bim8d_portal_keputusan") || "null");
+    state.kondisi = Array.isArray(k) && k.length ? k : JSON.parse(JSON.stringify(DEFAULT_KONDISI));
+    state.catatan = Array.isArray(c) && c.length ? c : JSON.parse(JSON.stringify(DEFAULT_CATATAN));
+    if (p && typeof p === "object") state.keputusan = Object.assign(state.keputusan, p);
+  } catch {
+    state.kondisi = JSON.parse(JSON.stringify(DEFAULT_KONDISI));
+    state.catatan = JSON.parse(JSON.stringify(DEFAULT_CATATAN));
+  }
+}
+
+function saveLocalState() {
+  localStorage.setItem("bim8d_portal_kondisi", JSON.stringify(state.kondisi));
+  localStorage.setItem("bim8d_portal_catatan", JSON.stringify(state.catatan));
+  localStorage.setItem("bim8d_portal_keputusan", JSON.stringify(state.keputusan));
+}
+
+async function fetchCloudData(silent = false) {
+  const gasUrl = getGasUrl();
+  if (!gasUrl || !isValidHttpsUrl(gasUrl)) {
+    state.cloudSynced = false;
+    updateSyncBadge();
+    return false;
+  }
+  try {
+    const res = await fetch(gasUrl + (gasUrl.includes("?") ? "&" : "?") + "t=" + Date.now(), {
+      method: "GET",
+      redirect: "follow"
+    });
+    const data = await res.json();
+    if (data && data.ok) {
+      state.kondisi = data.kondisi || [];
+      state.catatan = data.catatan || [];
+      state.keputusan = Object.assign({ ALL: "Otomatis" }, data.keputusan || {});
+      state.cloudSynced = true;
+      saveLocalState();
+      updateSyncBadge();
+      renderLapangan();
+      if (!silent) showToast("Data terbaru dimuat dari Google Sheets.", "ok");
+      return true;
+    }
+    throw new Error(data.error || "Respons server tidak valid");
+  } catch (err) {
+    state.cloudSynced = false;
+    updateSyncBadge();
+    if (!silent) showToast("Gagal memuat Google Sheets, memakai data lokal.", "err");
+    return false;
+  }
+}
+
+async function postCloudAction(payload) {
+  const gasUrl = getGasUrl();
+  if (!gasUrl || !isValidHttpsUrl(gasUrl)) {
+    return { localOnly: true };
+  }
+  state.busy = true;
+  try {
+    const res = await fetch(gasUrl, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(Object.assign({ password: state.sessionPassword, tanggal: todayIso() }, payload)),
+      redirect: "follow"
+    });
+    const data = await res.json();
+    if (data && data.unauthorized) {
+      logoutHSE(true);
+      showToast("Sesi password ditolak server. Silakan login ulang.", "err");
+      return { ok: false, unauthorized: true };
+    }
+    if (!data || !data.ok) {
+      showToast(data && data.error ? data.error : "Gagal menyimpan ke Google Sheets.", "err");
+      return { ok: false };
+    }
+    state.kondisi = data.kondisi || state.kondisi;
+    state.catatan = data.catatan || state.catatan;
+    state.keputusan = Object.assign(state.keputusan, data.keputusan || {});
+    state.cloudSynced = true;
+    saveLocalState();
+    updateSyncBadge();
+    renderLapangan();
+    if (data.message) showToast(data.message, "ok");
+    return { ok: true, data };
+  } catch (err) {
+    showToast("Koneksi ke Google Sheets terputus. Coba lagi.", "err");
+    return { ok: false };
+  } finally {
+    state.busy = false;
+  }
+}
+
+function updateSyncBadge() {
+  const badge = document.getElementById("syncBadge");
+  const adminNote = document.getElementById("adminSyncNote");
+  const gasUrl = getGasUrl();
+  if (gasUrl && state.cloudSynced) {
+    badge.className = "sync-pill cloud";
+    badge.textContent = "☁️ Tersinkron Google Sheets";
+    if (adminNote) adminNote.textContent = "Terhubung Google Sheets — setiap perubahan langsung tampil ke semua perangkat.";
+  } else if (gasUrl) {
+    badge.className = "sync-pill local";
+    badge.textContent = "⚠ Cloud Belum Terjangkau";
+    if (adminNote) adminNote.textContent = "URL Apps Script terisi tetapi belum terhubung — cek izin Deploy (Anyone).";
+  } else {
+    badge.className = "sync-pill local";
+    badge.textContent = "💾 Mode Demo Lokal";
+    if (adminNote) adminNote.textContent = "Mode Demo Lokal (browser). Isi APPS_SCRIPT_URL di config.js agar sinkron lintas HP/laptop.";
+  }
+}
+
+// ==================== WEATHER API (OPEN-METEO) ====================
+function wmoText(code) {
+  if (code === 0) return "Cerah";
+  if (code === 1) return "Cerah sebagian";
+  if (code === 2) return "Cerah berawan";
+  if (code === 3) return "Berawan";
+  if (code === 45 || code === 48) return "Berkabut";
+  if (code >= 51 && code <= 57) return "Gerimis";
+  if (code >= 61 && code <= 63) return "Hujan ringan";
+  if (code >= 65 && code <= 67) return "Hujan lebat";
+  if (code >= 80 && code <= 82) return "Hujan lokal";
+  if (code >= 95) return "Badai petir";
+  return "Berawan";
+}
+
+function formatWibDisplay(isoTime) {
+  if (!isoTime) return "Hari ini";
+  const parts = isoTime.split("T");
+  const d = parts[0].split("-");
+  const bulan = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+  const bln = bulan[parseInt(d[1], 10) - 1] || d[1];
+  return `${d[2]} ${bln} ${d[0]} ${parts[1] || "12:00"} WIB`;
+}
+
+async function fetchWeather() {
+  const url = "https://api.open-meteo.com/v1/forecast?latitude=-7.755&longitude=111.947&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m&hourly=wind_speed_10m&wind_speed_unit=ms&timezone=Asia%2FJakarta&forecast_days=1";
+  try {
+    const res = await fetch(url);
+    const data = await res.json();
+    const c = data.current;
+    const hourly = [];
+    if (data.hourly && Array.isArray(data.hourly.time)) {
+      for (let i = 0; i < data.hourly.time.length; i++) {
+        const hh = data.hourly.time[i].slice(11, 16);
+        const hrNum = parseInt(hh.slice(0, 2), 10);
+        if (hrNum >= 6 && hrNum <= 18) {
+          hourly.push({ jam: hh, angin: Number(data.hourly.wind_speed_10m[i] || 0) });
+        }
+      }
+    }
+    state.weather = {
+      cuaca: wmoText(c.weather_code),
+      suhu: Number(c.temperature_2m),
+      terasa: Number(c.apparent_temperature),
+      lembap: Number(c.relative_humidity_2m),
+      angin: Number(c.wind_speed_10m),
+      hujan: Number(c.precipitation),
+      waktu: formatWibDisplay(c.time),
+      live: true,
+      hourly: hourly.length ? hourly : DEFAULT_HOURLY_WIND
+    };
+  } catch {
+    state.weather.waktu = "Fallback Kediri (Offline)";
+    state.weather.live = false;
+  }
+  renderWeather();
+  renderKeputusanCard();
+}
+
+function renderWeather() {
+  const w = state.weather;
+  document.getElementById("hdrWeather").textContent = `Cuaca API · ${w.waktu}`;
+  document.getElementById("bannerWeather").innerHTML =
+    `Informasi pelengkap fase konstruksi — tidak divalidasi (Batasan Masalah no. 3) · Per <strong>${escHtml(w.waktu)}</strong> · Sumber: <strong>Open-Meteo API</strong> (open-meteo.com · Bandara Dhoho Kediri)`;
+  document.getElementById("kCuaca").textContent = w.cuaca;
+  document.getElementById("kSuhu").textContent = `${Math.round(w.suhu)} °C`;
+  document.getElementById("kTerasa").textContent = `terasa ${Math.round(w.terasa)} °C`;
+  document.getElementById("kLembap").textContent = `${Math.round(w.lembap)} %`;
+  document.getElementById("kAngin").textContent = `${w.angin.toFixed(1)} m/s`;
+  document.getElementById("kHujan").textContent = `${w.hujan.toFixed(1)} mm`;
+  renderWindChart(w.hourly);
+}
+
+function renderWindChart(points) {
+  const svg = document.getElementById("windSvg");
+  const W = 640, H = 310;
+  const pad = { top: 20, right: 20, bottom: 36, left: 36 };
+  const plotW = W - pad.left - pad.right;
+  const plotH = H - pad.top - pad.bottom;
+  const maxVal = Math.max(9.5, ...points.map(p => p.angin + 1));
+  const yMax = Math.ceil(maxVal / 2) * 2;
+
+  const xPos = idx => pad.left + (points.length > 1 ? (idx / (points.length - 1)) * plotW : plotW / 2);
+  const yPos = val => pad.top + plotH - (val / yMax) * plotH;
+
+  let html = "";
+  // Horizontal gridlines
+  for (let v = 0; v <= yMax; v += 2) {
+    const y = yPos(v);
+    html += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="#EEF1F5" stroke-width="1"/>`;
+    html += `<text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="#64748B">${v}</text>`;
+  }
+
+  // CSA 8.0 m/s threshold dashed line
+  const yLim = yPos(8.0);
+  html += `<line x1="${pad.left}" y1="${yLim}" x2="${W - pad.right}" y2="${yLim}" stroke="#B45309" stroke-width="2" stroke-dasharray="5,5"/>`;
+  html += `<text x="${W - pad.right - 4}" y="${yLim - 6}" text-anchor="end" font-size="10.5" font-weight="700" fill="#B45309">Batas SWA 8,0 m/s</text>`;
+
+  // Area fill under wind curve
+  const linePts = points.map((p, i) => `${xPos(i).toFixed(1)},${yPos(p.angin).toFixed(1)}`);
+  const areaPts = [`${xPos(0).toFixed(1)},${yPos(0).toFixed(1)}`, ...linePts, `${xPos(points.length - 1).toFixed(1)},${yPos(0).toFixed(1)}`].join(" ");
+  html += `<polygon points="${areaPts}" fill="rgba(47,109,181,0.09)"/>`;
+  html += `<polyline points="${linePts.join(" ")}" fill="none" stroke="#2F6DB5" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>`;
+
+  // X labels + interactive dots
+  points.forEach((p, i) => {
+    const x = xPos(i);
+    const y = yPos(p.angin);
+    const over = p.angin > 8.0;
+    html += `<text x="${x}" y="${H - 12}" text-anchor="middle" font-size="10.5" fill="#64748B">${escHtml(p.jam)}</text>`;
+    html += `<circle cx="${x}" cy="${y}" r="4.2" fill="${over ? "#B91C1C" : "#2F6DB5"}" stroke="#FFFFFF" stroke-width="1.5"
+      style="cursor:pointer;"
+      onmouseenter="showChartTip(event, '${escHtml(p.jam)}', ${p.angin})"
+      onmouseleave="hideChartTip()"/>`;
+  });
+
+  svg.innerHTML = html;
+}
+
+window.showChartTip = function(evt, jam, angin) {
+  const box = document.getElementById("windChartBox");
+  const tip = document.getElementById("chartTooltip");
+  const rect = box.getBoundingClientRect();
+  const status = angin > 8.0 ? "⚠ Melebihi batas (Wajib SWA)" : "✓ Aman (<= 8,0 m/s)";
+  tip.innerHTML = `<strong>${jam} WIB</strong><br>Angin: <strong>${angin.toFixed(1)} m/s</strong><br>${status}`;
+  tip.style.display = "block";
+  const left = Math.min(rect.width - 175, Math.max(8, evt.clientX - rect.left + 10));
+  const top = Math.max(8, evt.clientY - rect.top - 56);
+  tip.style.left = left + "px";
+  tip.style.top = top + "px";
+};
+
+window.hideChartTip = function() {
+  document.getElementById("chartTooltip").style.display = "none";
+};
+
+// ==================== TABS & EMBED ====================
+window.switchTab = function(tab) {
+  state.activeTab = tab;
+  document.getElementById("tabDashboard").classList.toggle("active", tab === "dashboard");
+  document.getElementById("tabLapangan").classList.toggle("active", tab === "lapangan");
+  document.getElementById("viewDashboard").classList.toggle("active", tab === "dashboard");
+  document.getElementById("viewLapangan").classList.toggle("active", tab === "lapangan");
+};
+
+function renderEmbed() {
+  const url = getPbiUrl();
+  const frame = document.getElementById("pbiFrame");
+  const box = document.getElementById("embedSetupBox");
+  if (url && isValidHttpsUrl(url)) {
+    if (frame.src !== url) frame.src = url;
+    frame.style.display = "block";
+    box.style.display = "none";
+  } else {
+    frame.style.display = "none";
+    box.style.display = "block";
+  }
+}
+
+window.applyQuickPbiUrl = function() {
+  const val = document.getElementById("quickPbiUrl").value.trim();
+  if (!isValidHttpsUrl(val)) {
+    showToast("Masukkan tautan HTTPS Power BI yang valid (https://app.powerbi.com/view?r=...).", "err");
+    return;
+  }
+  localStorage.setItem("bim8d_pbi_url", val);
+  renderEmbed();
+  showToast("Dashboard Power BI berhasil dimuat!", "ok");
+};
+
+// ==================== AUTH / PASSWORD HSE ====================
+function applyAuthUI() {
+  document.body.classList.toggle("hse-unlocked", state.isUnlocked);
+  const btnAuth = document.getElementById("btnAuth");
+  const btnLogout = document.getElementById("btnLogout");
+  const selKep = document.getElementById("keputusanSelect");
+  const lockTag = document.getElementById("keputusanLockTag");
+
+  if (state.isUnlocked) {
+    btnAuth.className = "auth-btn unlocked";
+    btnAuth.textContent = "🔓 Mode Edit HSE Aktif";
+    btnLogout.style.display = "inline-block";
+    selKep.disabled = false;
+    lockTag.textContent = "🔓";
+  } else {
+    btnAuth.className = "auth-btn";
+    btnAuth.textContent = "🔒 Mode Edit HSE";
+    btnLogout.style.display = "none";
+    selKep.disabled = true;
+    lockTag.textContent = "🔒";
+  }
+
+  ["badgeLalu", "badgeArea", "badgeCatatan"].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.className = "mode-badge " + (state.isUnlocked ? "editable" : "readonly");
+    el.textContent = state.isUnlocked ? "🔓 Mode Edit HSE" : "Hanya Lihat";
+  });
+
+  renderLapangan();
+}
+
+window.openLoginModal = function() {
+  if (state.isUnlocked) {
+    switchTab("lapangan");
+    showToast("Mode Edit HSE sudah aktif — Anda dapat langsung mengubah data.", "ok");
+    return;
+  }
+  const gasUrl = getGasUrl();
+  const hint = document.getElementById("loginModeHint");
+  if (gasUrl && isValidHttpsUrl(gasUrl)) {
+    hint.innerHTML = "<strong>Verifikasi Server Aktif:</strong> Password diverifikasi langsung di server Google Apps Script dan tidak disimpan dalam kode website.";
+  } else {
+    hint.innerHTML = "<strong>Mode Demo Lokal:</strong> Password diverifikasi secara lokal di browser (default awal: <code>HSE2026</code>). Hubungkan Google Apps Script di <code>config.js</code> untuk sinkronisasi online lintas perangkat.";
+  }
+  document.getElementById("loginErr").textContent = "";
+  document.getElementById("inputPassword").value = "";
+  document.getElementById("modalLogin").classList.add("open");
+  setTimeout(() => document.getElementById("inputPassword").focus(), 50);
+};
+
+window.closeLoginModal = function() {
+  document.getElementById("modalLogin").classList.remove("open");
+};
+
+window.togglePassVis = function() {
+  const inp = document.getElementById("inputPassword");
+  inp.type = inp.type === "password" ? "text" : "password";
+};
+
+window.submitLogin = async function(evt) {
+  evt.preventDefault();
+  const pass = document.getElementById("inputPassword").value.trim();
+  const errEl = document.getElementById("loginErr");
+  const btn = document.getElementById("btnSubmitLogin");
+  if (!pass) return;
+
+  errEl.textContent = "";
+  btn.disabled = true;
+  btn.textContent = "Memeriksa...";
+
+  try {
+    const gasUrl = getGasUrl();
+    if (gasUrl && isValidHttpsUrl(gasUrl)) {
+      // Server-side verification via Google Apps Script
+      const res = await fetch(gasUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "verify", password: pass }),
+        redirect: "follow"
+      });
+      const data = await res.json();
+      if (!data || !data.ok) {
+        errEl.textContent = (data && data.error) || "Password HSE salah.";
+        return;
+      }
+      state.kondisi = data.kondisi || state.kondisi;
+      state.catatan = data.catatan || state.catatan;
+      state.keputusan = Object.assign(state.keputusan, data.keputusan || {});
+      state.cloudSynced = true;
+      saveLocalState();
+    } else {
+      // Local demo SHA-256 verification
+      const expected = (CFG.LOCAL_PASSWORD_SHA256 || "471c1404d6d1d2478aa3132ea69ff5a7ceacdac771627a7091d62cb64a4c03fd").toLowerCase();
+      if (sha256Hex(pass) !== expected) {
+        errEl.textContent = "Password HSE salah. (Default mode lokal: HSE2026)";
+        return;
+      }
+    }
+
+    state.isUnlocked = true;
+    state.sessionPassword = pass;
+    sessionStorage.setItem("bim8d_hse_unlocked", "1");
+    sessionStorage.setItem("bim8d_hse_pass", pass);
+    closeLoginModal();
+    applyAuthUI();
+    updateSyncBadge();
+    switchTab("lapangan");
+    showToast("Login berhasil — Mode Edit HSE aktif!", "ok");
+  } catch {
+    errEl.textContent = "Tidak dapat menghubungi server Apps Script. Periksa URL / koneksi internet.";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Buka Mode Edit";
+  }
+};
+
+window.logoutHSE = function(silent = false) {
+  state.isUnlocked = false;
+  state.sessionPassword = "";
+  sessionStorage.removeItem("bim8d_hse_unlocked");
+  sessionStorage.removeItem("bim8d_hse_pass");
+  applyAuthUI();
+  if (!silent) showToast("Mode Edit HSE dikunci kembali (Hanya Lihat).", "ok");
+};
+
+// ==================== RENDER INFO LAPANGAN ====================
+function renderJobSlicer() {
+  const items = [{ kode: "ALL", nama: "Pilih semua" }, ...JOBS];
+  document.getElementById("jobSlicer").innerHTML = items.map(it =>
+    `<button class="slicer-tile ${state.activeJob === it.kode ? "active" : ""}" onclick="selectJob('${it.kode}')">${escHtml(it.nama)}</button>`
+  ).join("");
+
+  const optsHtml = JOBS.map(j => `<option value="${j.kode}">${escHtml(j.nama)} (${j.kode})</option>`).join("");
+  ["newLaluJob", "newAreaJob", "newCatJob"].forEach(id => {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = optsHtml;
+    sel.value = state.activeJob !== "ALL" ? state.activeJob : (prev || "GD");
+  });
+}
+
+window.selectJob = function(kode) {
+  state.activeJob = kode;
+  renderLapangan();
+};
+
+function renderLapangan() {
+  renderJobSlicer();
+  const isAll = state.activeJob === "ALL";
+  const jobObj = JOBS.find(j => j.kode === state.activeJob);
+  const subHint = state.isUnlocked
+    ? "Mode Edit HSE aktif — ubah status, edit teks, atau tambah item baru."
+    : "Tampilan publik (hanya lihat) — klik 🔒 Mode Edit HSE untuk mengubah.";
+
+  document.getElementById("subLalu").textContent = isAll
+    ? `Seluruh 5 dokumen JSA/CSA · ${subHint}`
+    : `${jobObj.nama} (${jobObj.doc}) · ${subHint}`;
+  document.getElementById("subArea").textContent = isAll
+    ? `Checklist K3 5 dokumen JSA/CSA · ${subHint}`
+    : `${jobObj.nama} (${jobObj.doc}) · ${subHint}`;
+
+  const selKep = document.getElementById("keputusanSelect");
+  selKep.value = state.keputusan[state.activeJob] || "Otomatis";
+
+  // Kondisi Lalu Lintas & Area Kerja
+  const optsLalu = ["Lancar", "Terkendali", "Padat", "Macet", "Ya", "Tidak"];
+  const optsArea = ["Ya", "Aman", "Perlu dicek", "Tidak", "Tidak aman"];
+
+  const renderKondisiTable = (kel, opts) => {
+    const rows = state.kondisi.filter(r => r.kel === kel && (isAll || r.kode === state.activeJob));
+    if (!rows.length) {
+      return `<tr><td colspan="${state.isUnlocked ? 3 : 2}" style="color:#64748B;text-align:center;padding:12px;">Belum ada item kondisi.</td></tr>`;
+    }
+    return rows.map(r => {
+      const chip = isAll ? `<span class="job-chip">${escHtml(r.kode)}</span>` : "";
+      const statusCell = state.isUnlocked
+        ? `<select class="status-sel ${statusClass(r.status)}" onchange="updateKondisiStatus('${escHtml(r.id)}', this.value)">
+             ${opts.map(o => `<option value="${escHtml(o)}" ${o === r.status ? "selected" : ""}>${escHtml(o)}</option>`).join("")}
+           </select>`
+        : `<span class="status-pill ${statusClass(r.status)}">${escHtml(r.status)}</span>`;
+      const actionCell = state.isUnlocked
+        ? `<td class="hse-only-cell" style="white-space:nowrap;">
+             <button class="btn-edit-sm" onclick="editKondisiText('${escHtml(r.id)}')" title="Ubah teks">Edit</button>
+             <button class="btn-danger-sm" onclick="deleteKondisi('${escHtml(r.id)}')" title="Hapus">×</button>
+           </td>`
+        : "";
+      return `<tr><td>${chip}${escHtml(r.item)}</td><td>${statusCell}</td>${actionCell}</tr>`;
+    }).join("");
+  };
+
+  document.getElementById("tbodyLalu").innerHTML = renderKondisiTable("Lalu lintas", optsLalu);
+  document.getElementById("tbodyArea").innerHTML = renderKondisiTable("Area kerja", optsArea);
+
+  // Catatan Lapangan
+  const catRows = state.catatan
+    .filter(c => isAll || c.kode === state.activeJob)
+    .slice()
+    .sort((a, b) => String(a.jam || "").localeCompare(String(b.jam || "")));
+
+  document.getElementById("tbodyCatatan").innerHTML = catRows.length
+    ? catRows.map(c => {
+        const actCell = state.isUnlocked
+          ? `<td class="hse-only-cell" style="white-space:nowrap;">
+               <button class="btn-edit-sm" onclick="editCatatanItem('${escHtml(c.id)}')" title="Edit catatan">Edit</button>
+               <button class="btn-danger-sm" onclick="deleteCatatan('${escHtml(c.id)}')" title="Hapus">×</button>
+             </td>`
+          : "";
+        return `<tr>
+          <td><strong>${escHtml(c.jam)}</strong></td>
+          <td>${escHtml(jobName(c.kode))}</td>
+          <td>${escHtml(c.pelapor)}</td>
+          <td>${escHtml(c.catatan)}</td>
+          ${actCell}
+        </tr>`;
+      }).join("")
+    : `<tr><td colspan="${state.isUnlocked ? 5 : 4}" style="color:#64748B;text-align:center;padding:12px;">Belum ada catatan lapangan.</td></tr>`;
+
+  renderKeputusanCard();
+}
+
+function renderKeputusanCard() {
+  const isAll = state.activeJob === "ALL";
+  const jobLabel = isAll ? "Semua Pekerjaan" : jobName(state.activeJob);
+  const mode = state.keputusan[state.activeJob] || "Otomatis";
+  const relevant = state.kondisi.filter(r => isAll || r.kode === state.activeJob);
+  const hasStop = relevant.some(r => ["Tidak", "Tidak aman", "Macet"].includes(r.status));
+  const hasWarn = relevant.some(r => ["Perlu dicek", "Padat"].includes(r.status));
+
+  let val = "Boleh dilanjutkan";
+  let sub = "Angin ≤ 8,0 m/s, tidak hujan & syarat JSA terpenuhi";
+  let cls = "status-ok";
+
+  if (mode === "Boleh dilanjutkan") {
+    val = "Boleh dilanjutkan";
+    sub = "Dipilih pengawas/HSE · memenuhi JSA";
+    cls = "status-ok";
+  } else if (mode === "Dilanjutkan dgn pengawasan") {
+    val = "Lanjut dgn pengawasan";
+    sub = "Dipilih pengawas/HSE · pengawasan ketat";
+    cls = "status-warn";
+  } else if (mode === "Tidak dilanjutkan (SWA)") {
+    val = "Tidak dilanjutkan (SWA)";
+    sub = "Dihentikan sementara (SWA) oleh HSE";
+    cls = "status-stop";
+  } else {
+    if (state.weather.angin > 8.0) {
+      val = "Tidak dilanjutkan (SWA)";
+      sub = "Angin > 8,0 m/s · wajib SWA (CSA)";
+      cls = "status-stop";
+    } else if (state.weather.hujan > 0) {
+      val = "Tidak dilanjutkan (SWA)";
+      sub = "Terjadi hujan · tunda kerja ketinggian";
+      cls = "status-stop";
+    } else if (hasStop) {
+      val = "Tidak dilanjutkan (SWA)";
+      sub = "Syarat kondisi area/lalu lintas belum aman";
+      cls = "status-stop";
+    } else if (hasWarn) {
+      val = "Lanjut dgn pengawasan";
+      sub = "Cuaca aman · ada item perlu dicek/padat";
+      cls = "status-warn";
+    }
+  }
+
+  const card = document.getElementById("kKeputusanCard");
+  card.className = "kpi-card " + cls;
+  document.getElementById("kKeputusanTitle").textContent = `Keputusan · ${jobLabel}`;
+  document.getElementById("kKeputusanVal").textContent = val;
+  document.getElementById("kKeputusanSub").textContent = sub;
+}
+
+// ==================== CRUD ACTIONS (HSE ONLY) ====================
+function requireHSE() {
+  if (!state.isUnlocked) {
+    openLoginModal();
+    return false;
+  }
+  return true;
+}
+
+window.onKeputusanChange = async function() {
+  if (!requireHSE()) return;
+  const mode = document.getElementById("keputusanSelect").value;
+  state.keputusan[state.activeJob] = mode;
+  renderKeputusanCard();
+  const res = await postCloudAction({ action: "saveKeputusan", kode: state.activeJob, mode });
+  if (res.localOnly) {
+    saveLocalState();
+    showToast("Keputusan kerja diperbarui (Mode Lokal).", "ok");
+  }
+};
+
+window.updateKondisiStatus = async function(id, newStatus) {
+  if (!requireHSE()) return;
+  const row = state.kondisi.find(r => r.id === id);
+  if (!row) return;
+  row.status = newStatus;
+  renderLapangan();
+  const res = await postCloudAction({ action: "updateKondisi", id, status: newStatus });
+  if (res.localOnly) {
+    saveLocalState();
+    showToast("Status kondisi diperbarui (Mode Lokal).", "ok");
+  }
+};
+
+window.editKondisiText = async function(id) {
+  if (!requireHSE()) return;
+  const row = state.kondisi.find(r => r.id === id);
+  if (!row) return;
+  const updated = prompt("Ubah uraian item kondisi:", row.item);
+  if (updated === null || !updated.trim() || updated.trim() === row.item) return;
+  row.item = updated.trim();
+  renderLapangan();
+  const res = await postCloudAction({ action: "updateKondisi", id, item: row.item });
+  if (res.localOnly) {
+    saveLocalState();
+    showToast("Uraian item diperbarui (Mode Lokal).", "ok");
+  }
+};
+
+window.addKondisi = async function(kel) {
+  if (!requireHSE()) return;
+  const isLalu = kel === "Lalu lintas";
+  const jobSel = document.getElementById(isLalu ? "newLaluJob" : "newAreaJob");
+  const inp = document.getElementById(isLalu ? "newLaluItem" : "newAreaItem");
+  const stSel = document.getElementById(isLalu ? "newLaluStatus" : "newAreaStatus");
+  const text = inp.value.trim();
+  if (!text) {
+    showToast("Isi uraian item kondisi terlebih dahulu.", "err");
+    return;
+  }
+  const payload = { action: "addKondisi", kode: jobSel.value, kel, item: text, status: stSel.value };
+  inp.value = "";
+  const res = await postCloudAction(payload);
+  if (res.localOnly) {
+    state.kondisi.push({ id: "K-" + Date.now().toString().slice(-6), kode: payload.kode, kel, item: text, status: payload.status });
+    saveLocalState();
+    renderLapangan();
+    showToast("Item baru ditambahkan (Mode Lokal).", "ok");
+  }
+};
+
+window.deleteKondisi = async function(id) {
+  if (!requireHSE()) return;
+  if (!confirm("Hapus item kondisi ini?")) return;
+  const res = await postCloudAction({ action: "deleteKondisi", id });
+  if (res.localOnly) {
+    state.kondisi = state.kondisi.filter(r => r.id !== id);
+    saveLocalState();
+    renderLapangan();
+    showToast("Item dihapus (Mode Lokal).", "ok");
+  }
+};
+
+window.addCatatan = async function() {
+  if (!requireHSE()) return;
+  const jam = document.getElementById("newCatJam").value || "10:30";
+  const kode = document.getElementById("newCatJob").value || "GD";
+  const pelaporInp = document.getElementById("newCatPelapor");
+  const teksInp = document.getElementById("newCatTeks");
+  const teks = teksInp.value.trim();
+  if (!teks) {
+    showToast("Tulis isi catatan lapangan terlebih dahulu.", "err");
+    return;
+  }
+  const jobObj = JOBS.find(j => j.kode === kode);
+  const pelapor = pelaporInp.value.trim() || (jobObj ? jobObj.hse : "HSE");
+  teksInp.value = "";
+  const payload = { action: "addCatatan", jam, kode, pelapor, catatan: teks };
+  const res = await postCloudAction(payload);
+  if (res.localOnly) {
+    state.catatan.push({ id: "C-" + Date.now().toString().slice(-6), jam, kode, pelapor, catatan: teks });
+    saveLocalState();
+    renderLapangan();
+    showToast("Catatan lapangan ditambahkan (Mode Lokal).", "ok");
+  }
+};
+
+window.editCatatanItem = async function(id) {
+  if (!requireHSE()) return;
+  const row = state.catatan.find(c => c.id === id);
+  if (!row) return;
+  const newText = prompt("Ubah isi catatan lapangan:", row.catatan);
+  if (newText === null || !newText.trim() || newText.trim() === row.catatan) return;
+  row.catatan = newText.trim();
+  renderLapangan();
+  const res = await postCloudAction({ action: "updateCatatan", id, catatan: row.catatan });
+  if (res.localOnly) {
+    saveLocalState();
+    showToast("Catatan lapangan diperbarui (Mode Lokal).", "ok");
+  }
+};
+
+window.deleteCatatan = async function(id) {
+  if (!requireHSE()) return;
+  if (!confirm("Hapus catatan lapangan ini?")) return;
+  const res = await postCloudAction({ action: "deleteCatatan", id });
+  if (res.localOnly) {
+    state.catatan = state.catatan.filter(c => c.id !== id);
+    saveLocalState();
+    renderLapangan();
+    showToast("Catatan dihapus (Mode Lokal).", "ok");
+  }
+};
+
+window.resetToDefault = async function() {
+  if (!requireHSE()) return;
+  if (!confirm("Kembalikan seluruh Kondisi & Catatan ke data awal 5 dokumen JSA/CSA?")) return;
+  const res = await postCloudAction({ action: "resetDefault" });
+  if (res.localOnly) {
+    state.kondisi = JSON.parse(JSON.stringify(DEFAULT_KONDISI));
+    state.catatan = JSON.parse(JSON.stringify(DEFAULT_CATATAN));
+    state.keputusan = { ALL: "Otomatis", BP: "Otomatis", PCPH: "Otomatis", GD: "Otomatis", DF: "Otomatis", SL: "Otomatis" };
+    saveLocalState();
+    renderLapangan();
+    showToast("Data dikembalikan ke 5 JSA/CSA awal (Mode Lokal).", "ok");
+  }
+};
+
+// ==================== CSV EXPORT & SETTINGS ====================
+function escCsv(v) {
+  return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+}
+
+window.exportCSV = function(type) {
+  const tgl = todayIso();
+  const rows = type === "kondisi"
+    ? [["Tanggal","Kode_Pekerjaan","Kelompok","Item","Status"], ...state.kondisi.map(r => [tgl, r.kode, r.kel, r.item, r.status])]
+    : [["Waktu","Kode_Pekerjaan","Pelapor","Catatan"], ...state.catatan.map(c => [`${tgl} ${c.jam}:00`, c.kode, c.pelapor, c.catatan])];
+  const csv = rows.map(r => r.map(escCsv).join(",")).join("\r\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = type === "kondisi" ? "Kondisi_Lapangan.csv" : "Catatan_Lapangan.csv";
+  a.click();
+  showToast(`Berhasil mengunduh ${a.download}.`, "ok");
+};
+
+window.openSettingsModal = function() {
+  if (!requireHSE()) return;
+  document.getElementById("setPbiUrl").value = getPbiUrl();
+  document.getElementById("setGasUrl").value = getGasUrl();
+  document.getElementById("modalSettings").classList.add("open");
+};
+
+window.closeSettingsModal = function() {
+  document.getElementById("modalSettings").classList.remove("open");
+};
+
+window.saveSettings = async function() {
+  const pbi = document.getElementById("setPbiUrl").value.trim();
+  const gas = document.getElementById("setGasUrl").value.trim();
+  if (pbi && !isValidHttpsUrl(pbi)) {
+    showToast("Link Power BI harus diawali https://", "err");
+    return;
+  }
+  if (gas && !isValidHttpsUrl(gas)) {
+    showToast("URL Google Apps Script harus diawali https://", "err");
+    return;
+  }
+  localStorage.setItem("bim8d_pbi_url", pbi);
+  localStorage.setItem("bim8d_gas_url", gas);
+  closeSettingsModal();
+  renderEmbed();
+  if (gas) {
+    await fetchCloudData(false);
+  } else {
+    updateSyncBadge();
+    showToast("Pengaturan disimpan di browser.", "ok");
+  }
+};
+
+window.copyConfigSnippet = async function() {
+  const pbi = document.getElementById("setPbiUrl").value.trim();
+  const gas = document.getElementById("setGasUrl").value.trim();
+  const snippet = `window.BIM8D_CONFIG = {\n  POWERBI_EMBED_URL: ${JSON.stringify(pbi)},\n  APPS_SCRIPT_URL: ${JSON.stringify(gas)},\n  PROJECT_TITLE: ${JSON.stringify(CFG.PROJECT_TITLE || "Sistem Informasi K3 · BIM 8D")},\n  PROJECT_SUBTITLE: ${JSON.stringify(CFG.PROJECT_SUBTITLE || "Tol Kediri–Tulungagung Seksi 2 · Girder P3–P4")},\n  LOCAL_PASSWORD_SHA256: ${JSON.stringify(CFG.LOCAL_PASSWORD_SHA256 || "471c1404d6d1d2478aa3132ea69ff5a7ceacdac771627a7091d62cb64a4c03fd")}\n};`;
+  try {
+    await navigator.clipboard.writeText(snippet);
+    showToast("Kode config.js tersalin! Tempel ke file config.js sebelum upload.", "ok");
+  } catch {
+    prompt("Salin kode config.js ini:", snippet);
+  }
+};
+
+window.refreshAllData = async function() {
+  await Promise.all([fetchWeather(), fetchCloudData(false)]);
+};
+
+// ==================== INIT ====================
+(async function init() {
+  if (CFG.PROJECT_TITLE) document.getElementById("hdrTitle").textContent = CFG.PROJECT_TITLE;
+  if (CFG.PROJECT_SUBTITLE) document.getElementById("hdrSub").textContent = CFG.PROJECT_SUBTITLE;
+
+  loadLocalState();
+  renderEmbed();
+
+  // Restore active tab session if already logged in during current browser tab
+  if (sessionStorage.getItem("bim8d_hse_unlocked") === "1" && sessionStorage.getItem("bim8d_hse_pass")) {
+    state.isUnlocked = true;
+    state.sessionPassword = sessionStorage.getItem("bim8d_hse_pass");
+  }
+
+  applyAuthUI();
+  updateSyncBadge();
+  renderWindChart(DEFAULT_HOURLY_WIND);
+
+  await Promise.all([fetchWeather(), fetchCloudData(true)]);
+})();
