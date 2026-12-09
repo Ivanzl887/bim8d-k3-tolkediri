@@ -155,6 +155,15 @@ function todayIso() {
   return `${y}-${m}-${d}`;
 }
 
+function formatDateId(val) {
+  const s = String(val || "").trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return s || formatDateId(todayIso());
+  const bulan = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+  const bln = bulan[parseInt(m[2], 10) - 1] || m[2];
+  return `${m[3]} ${bln} ${m[1]}`;
+}
+
 let toastTimer = null;
 function showToast(msg, type = "ok") {
   const el = document.getElementById("toast");
@@ -706,13 +715,20 @@ function renderLapangan() {
   document.getElementById("tbodyArea").innerHTML = renderKondisiTable("Area kerja", optsArea);
 
   // Catatan Lapangan
+  const fallbackTgl = todayIso();
   const catRows = state.catatan
     .filter(c => isAll || c.kode === state.activeJob)
     .slice()
-    .sort((a, b) => String(a.jam || "").localeCompare(String(b.jam || "")));
+    .sort((a, b) => {
+      const ta = String(a.tanggal || fallbackTgl);
+      const tb = String(b.tanggal || fallbackTgl);
+      if (tb !== ta) return tb.localeCompare(ta);
+      return String(a.jam || "").localeCompare(String(b.jam || ""));
+    });
 
   document.getElementById("tbodyCatatan").innerHTML = catRows.length
     ? catRows.map(c => {
+        const tglShow = formatDateId(c.tanggal || fallbackTgl);
         const actCell = state.isUnlocked
           ? `<td class="hse-only-cell" style="white-space:nowrap;">
                <button class="btn-edit-sm" onclick="editCatatanItem('${escHtml(c.id)}')" title="Edit catatan">Edit</button>
@@ -720,6 +736,7 @@ function renderLapangan() {
              </td>`
           : "";
         return `<tr>
+          <td><span class="date-tag">${escHtml(tglShow)}</span></td>
           <td><strong>${escHtml(c.jam)}</strong></td>
           <td>${escHtml(jobName(c.kode))}</td>
           <td>${escHtml(c.pelapor)}</td>
@@ -727,7 +744,7 @@ function renderLapangan() {
           ${actCell}
         </tr>`;
       }).join("")
-    : `<tr><td colspan="${state.isUnlocked ? 5 : 4}" style="color:#64748B;text-align:center;padding:12px;">Belum ada catatan lapangan.</td></tr>`;
+    : `<tr><td colspan="${state.isUnlocked ? 6 : 5}" style="color:#64748B;text-align:center;padding:12px;">Belum ada catatan lapangan.</td></tr>`;
 
   renderKeputusanCard();
 }
@@ -868,6 +885,7 @@ window.deleteKondisi = async function(id) {
 
 window.addCatatan = async function() {
   if (!requireHSE()) return;
+  const tanggal = (document.getElementById("newCatTanggal") && document.getElementById("newCatTanggal").value) || todayIso();
   const jam = document.getElementById("newCatJam").value || "10:30";
   const kode = document.getElementById("newCatJob").value || "GD";
   const pelaporInp = document.getElementById("newCatPelapor");
@@ -880,10 +898,10 @@ window.addCatatan = async function() {
   const jobObj = JOBS.find(j => j.kode === kode);
   const pelapor = pelaporInp.value.trim() || (jobObj ? jobObj.hse : "HSE");
   teksInp.value = "";
-  const payload = { action: "addCatatan", jam, kode, pelapor, catatan: teks };
+  const payload = { action: "addCatatan", tanggal, jam, kode, pelapor, catatan: teks };
   const res = await postCloudAction(payload);
   if (res.localOnly) {
-    state.catatan.push({ id: "C-" + Date.now().toString().slice(-6), jam, kode, pelapor, catatan: teks });
+    state.catatan.push({ id: "C-" + Date.now().toString().slice(-6), tanggal, jam, kode, pelapor, catatan: teks });
     saveLocalState();
     renderLapangan();
     showToast("Catatan lapangan ditambahkan (Mode Lokal).", "ok");
@@ -895,10 +913,16 @@ window.editCatatanItem = async function(id) {
   const row = state.catatan.find(c => c.id === id);
   if (!row) return;
   const newText = prompt("Ubah isi catatan lapangan:", row.catatan);
-  if (newText === null || !newText.trim() || newText.trim() === row.catatan) return;
+  if (newText === null || !newText.trim()) return;
+  const curTgl = row.tanggal || todayIso();
+  const newTgl = prompt("Tanggal catatan (format YYYY-MM-DD):", curTgl);
+  if (newTgl === null) return;
+  const finalTgl = /^\d{4}-\d{2}-\d{2}$/.test(newTgl.trim()) ? newTgl.trim() : curTgl;
+  if (newText.trim() === row.catatan && finalTgl === curTgl) return;
   row.catatan = newText.trim();
+  row.tanggal = finalTgl;
   renderLapangan();
-  const res = await postCloudAction({ action: "updateCatatan", id, catatan: row.catatan });
+  const res = await postCloudAction({ action: "updateCatatan", id, tanggal: finalTgl, catatan: row.catatan });
   if (res.localOnly) {
     saveLocalState();
     showToast("Catatan lapangan diperbarui (Mode Lokal).", "ok");
@@ -939,8 +963,8 @@ function escCsv(v) {
 window.exportCSV = function(type) {
   const tgl = todayIso();
   const rows = type === "kondisi"
-    ? [["Tanggal","Kode_Pekerjaan","Kelompok","Item","Status"], ...state.kondisi.map(r => [tgl, r.kode, r.kel, r.item, r.status])]
-    : [["Waktu","Kode_Pekerjaan","Pelapor","Catatan"], ...state.catatan.map(c => [`${tgl} ${c.jam}:00`, c.kode, c.pelapor, c.catatan])];
+    ? [["Tanggal","Kode_Pekerjaan","Kelompok","Item","Status"], ...state.kondisi.map(r => [r.tanggal || tgl, r.kode, r.kel, r.item, r.status])]
+    : [["Tanggal","Waktu","Kode_Pekerjaan","Pelapor","Catatan"], ...state.catatan.map(c => [c.tanggal || tgl, `${c.jam}:00`, c.kode, c.pelapor, c.catatan])];
   const csv = rows.map(r => r.map(escCsv).join(",")).join("\r\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const a = document.createElement("a");
@@ -1004,6 +1028,8 @@ window.refreshAllData = async function() {
 (async function init() {
   if (CFG.PROJECT_TITLE) document.getElementById("hdrTitle").textContent = CFG.PROJECT_TITLE;
   if (CFG.PROJECT_SUBTITLE) document.getElementById("hdrSub").textContent = CFG.PROJECT_SUBTITLE;
+  const catTglEl = document.getElementById("newCatTanggal");
+  if (catTglEl) catTglEl.value = todayIso();
 
   loadLocalState();
   renderEmbed();
