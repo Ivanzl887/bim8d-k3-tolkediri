@@ -2,7 +2,7 @@
  * PORTAL WEBSITE BIM 8D K3 — APLIKASI UTAMA (app.js)
  * Fitur:
  *  - Embed Dashboard Power BI Publish to Web (5 halaman)
- *  - Info Lapangan Live (Cuaca Open-Meteo API + Grafik Angin per Jam CSA 8 m/s)
+ *  - Info Lapangan Live (Cuaca Open-Meteo API + Grafik Angin per Jam JSA 8 m/s)
  *  - Mode Publik (Hanya Lihat) vs Mode Edit HSE (Terproteksi Password)
  *  - Sinkronisasi Cloud Real-Time via Google Sheets + Apps Script (Gratis)
  *    dengan fallback otomatis Mode Lokal Browser
@@ -442,7 +442,7 @@ function renderWindChart(points) {
     html += `<text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="#64748B">${v}</text>`;
   }
 
-  // CSA 8.0 m/s threshold dashed line
+  // JSA 8.0 m/s threshold dashed line
   const yLim = yPos(8.0);
   html += `<line x1="${pad.left}" y1="${yLim}" x2="${W - pad.right}" y2="${yLim}" stroke="#B45309" stroke-width="2" stroke-dasharray="5,5"/>`;
   html += `<text x="${W - pad.right - 4}" y="${yLim - 6}" text-anchor="end" font-size="10.5" font-weight="700" fill="#B45309">Batas SWA 8,0 m/s</text>`;
@@ -676,10 +676,10 @@ function renderLapangan() {
     : "Tampilan publik (hanya lihat) — klik 🔒 Mode Edit HSE untuk mengubah.";
 
   document.getElementById("subLalu").textContent = isAll
-    ? `Seluruh 5 dokumen JSA/CSA · ${subHint}`
+    ? `Seluruh 5 dokumen JSA · ${subHint}`
     : `${jobObj.nama} (${jobObj.doc}) · ${subHint}`;
   document.getElementById("subArea").textContent = isAll
-    ? `Checklist K3 5 dokumen JSA/CSA · ${subHint}`
+    ? `Checklist K3 5 dokumen JSA · ${subHint}`
     : `${jobObj.nama} (${jobObj.doc}) · ${subHint}`;
 
   const selKep = document.getElementById("keputusanSelect");
@@ -776,7 +776,7 @@ function renderKeputusanCard() {
   } else {
     if (state.weather.angin > 8.0) {
       val = "Tidak dilanjutkan (SWA)";
-      sub = "Angin > 8,0 m/s · wajib SWA (CSA)";
+      sub = "Angin > 8,0 m/s · wajib SWA (JSA)";
       cls = "status-stop";
     } else if (state.weather.hujan > 0) {
       val = "Tidak dilanjutkan (SWA)";
@@ -943,7 +943,7 @@ window.deleteCatatan = async function(id) {
 
 window.resetToDefault = async function() {
   if (!requireHSE()) return;
-  if (!confirm("Kembalikan seluruh Kondisi & Catatan ke data awal 5 dokumen JSA/CSA?")) return;
+  if (!confirm("Kembalikan seluruh Kondisi & Catatan ke data awal 5 dokumen JSA?")) return;
   const res = await postCloudAction({ action: "resetDefault" });
   if (res.localOnly) {
     state.kondisi = JSON.parse(JSON.stringify(DEFAULT_KONDISI));
@@ -951,7 +951,7 @@ window.resetToDefault = async function() {
     state.keputusan = { ALL: "Otomatis", BP: "Otomatis", PCPH: "Otomatis", GD: "Otomatis", DF: "Otomatis", SL: "Otomatis" };
     saveLocalState();
     renderLapangan();
-    showToast("Data dikembalikan ke 5 JSA/CSA awal (Mode Lokal).", "ok");
+    showToast("Data dikembalikan ke 5 JSA awal (Mode Lokal).", "ok");
   }
 };
 
