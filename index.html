@@ -249,9 +249,10 @@
           <table class="data-tbl">
             <thead>
               <tr>
-                <th style="width:68px;">Waktu</th>
-                <th style="width:150px;">Pekerjaan</th>
-                <th style="width:185px;">Pelapor</th>
+                <th style="width:104px;">Tanggal</th>
+                <th style="width:66px;">Waktu</th>
+                <th style="width:148px;">Pekerjaan</th>
+                <th style="width:180px;">Pelapor</th>
                 <th>Catatan</th>
                 <th class="hse-only-cell" style="width:82px;">Aksi</th>
               </tr>
@@ -260,9 +261,10 @@
           </table>
         </div>
         <div class="add-form hse-only">
-          <input type="time" id="newCatJam" value="10:30" />
+          <input type="date" id="newCatTanggal" title="Tanggal catatan" />
+          <input type="time" id="newCatJam" value="10:30" title="Waktu catatan" />
           <select class="ctrl" id="newCatJob" title="Pekerjaan"></select>
-          <input type="text" id="newCatPelapor" placeholder="Pelapor (mis. Hana Fatma / HSE)" style="flex:0 1 200px;" />
+          <input type="text" id="newCatPelapor" placeholder="Pelapor (mis. Hana Fatma / HSE)" style="flex:0 1 190px;" />
           <input type="text" id="newCatTeks" placeholder="Tulis catatan lapangan / TBM / P2H / status cuaca..." />
           <button class="btn btn-primary" onclick="addCatatan()">+ Tambah Catatan</button>
         </div>
