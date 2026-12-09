@@ -5,7 +5,7 @@
  */
 window.BIM8D_CONFIG = {
   // 1. Tautan lengkap "Publish to web" dari Power BI Service
-  POWERBI_EMBED_URL: "https://app.powerbi.com/view?r=eyJrIjoiMGNmNTk2ZGQtYTM3Zi00MGY2LWFiNjgtNzQ5MzczYTNhNGUzIiwidCI6IjA2NWRlODU2LTE3NzAtNGZiZS05N2U0LTdjZTA1MTMxYThhNSIsImMiOjEwfQ%3D%3D",
+  POWERBI_EMBED_URL: "https://app.powerbi.com/view?r=eyJrIjoiNTcyMDk5OGMtYjE4OC00NzE1LTk0ZjgtNjM4ZGMxYmFlOTFmIiwidCI6IjA2NWRlODU2LTE3NzAtNGZiZS05N2U0LTdjZTA1MTMxYThhNSIsImMiOjEwfQ%3D%3D",
 
   // 2. URL Web App Google Apps Script (Backend Google Sheets ber-password HSE)
   APPS_SCRIPT_URL: "https://script.google.com/macros/s/AKfycbz0v97e740y7ufGIvdMDzf7g-e-n4v9TUaTWSBZxvX9erZawbw4GOgvtOCrdexI5HmZ/exec",
