@@ -72,13 +72,6 @@ const DEFAULT_CATATAN = [
   { id:"C-15", kode:"SL",   jam:"10:30", pelapor:"HSE & Supervisor",         catatan:"Verifikasi metode pengecoran, grooving, curing compound & barikade tepi jembatan" }
 ];
 
-const DEFAULT_HOURLY_WIND = [
-  { jam: "06:00", angin: 2.6 }, { jam: "07:00", angin: 2.9 }, { jam: "08:00", angin: 3.4 },
-  { jam: "09:00", angin: 3.9 }, { jam: "10:00", angin: 3.5 }, { jam: "11:00", angin: 2.4 },
-  { jam: "12:00", angin: 1.8 }, { jam: "13:00", angin: 2.5 }, { jam: "14:00", angin: 2.9 },
-  { jam: "15:00", angin: 3.4 }, { jam: "16:00", angin: 4.0 }, { jam: "17:00", angin: 3.2 },
-  { jam: "18:00", angin: 2.1 }
-];
 
 // ==================== STATE ====================
 const CFG = window.BIM8D_CONFIG || {};
@@ -90,17 +83,7 @@ let state = {
   kondisi: [],
   catatan: [],
   keputusan: { ALL: "Otomatis", BP: "Otomatis", PCPH: "Otomatis", GD: "Otomatis", DF: "Otomatis", SL: "Otomatis" },
-  weather: {
-    cuaca: "Berawan",
-    suhu: 28,
-    terasa: 31,
-    lembap: 76,
-    angin: 2.8,
-    hujan: 0.0,
-    waktu: "Memuat...",
-    live: false,
-    hourly: DEFAULT_HOURLY_WIND
-  },
+  weather: { loading: true, current: null, hourly: [], forecast: [] },
   cloudSynced: false,
   busy: false
 };
@@ -181,6 +164,7 @@ function formatDateId(val) {
 let toastTimer = null;
 function showToast(msg, type = "ok") {
   const el = document.getElementById("toast");
+  (document.querySelector("dialog[open]") || document.body).append(el);
   el.textContent = msg;
   el.className = `toast show ${type}`;
   clearTimeout(toastTimer);
@@ -345,6 +329,7 @@ async function postCloudAction(payload) {
 }
 
 function updateSyncBadge() {
+  renderKeputusanCard();
   const badge = document.getElementById("syncBadge");
   const adminNote = document.getElementById("adminSyncNote");
   const gasUrl = getGasUrl();
@@ -370,78 +355,172 @@ function wmoText(code) {
   if (code === 2) return "Cerah berawan";
   if (code === 3) return "Berawan";
   if (code === 45 || code === 48) return "Berkabut";
-  if (code >= 51 && code <= 57) return "Gerimis";
-  if (code >= 61 && code <= 63) return "Hujan ringan";
-  if (code >= 65 && code <= 67) return "Hujan lebat";
-  if (code >= 80 && code <= 82) return "Hujan lokal";
-  if (code >= 95) return "Badai petir";
-  return "Berawan";
+  if ([51, 53, 55, 56, 57].includes(code)) return "Gerimis";
+  if (code === 61 || code === 80) return "Hujan ringan";
+  if (code === 63 || code === 81) return "Hujan sedang";
+  if (code === 65 || code === 82) return "Hujan lebat";
+  if ([66, 67].includes(code)) return "Hujan beku";
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return "Salju";
+  if ([95, 96, 99].includes(code)) return "Badai petir";
+  return "—";
 }
 
-function formatWibDisplay(isoTime) {
-  if (!isoTime) return "Hari ini";
-  const parts = isoTime.split("T");
-  const d = parts[0].split("-");
-  const bulan = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
-  const bln = bulan[parseInt(d[1], 10) - 1] || d[1];
-  return `${d[2]} ${bln} ${d[0]} ${parts[1] || "12:00"} WIB`;
+const HOUR = 3600000;
+const weatherUrl = "https://api.open-meteo.com/v1/forecast?latitude=-7.755&longitude=111.947&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,wind_speed_10m&wind_speed_unit=ms&timezone=Asia%2FJakarta&forecast_days=2";
+const dayFormat = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", timeZone: "Asia/Jakarta" });
+const byId = id => document.getElementById(id);
+let forecastPage = 0;
+let windIndex = 0;
+let weatherRequest;
+let weatherTimer;
+
+function measurement(value, unit, decimals = 0) {
+  return Number.isFinite(value) ? value.toFixed(decimals).replace(".", ",") + unit : "—";
+}
+
+// Open-Meteo mengirim waktu lokal WIB tanpa akhiran zona waktu.
+function readWeather(data, now) {
+  const c = data.current;
+  const currentTime = Date.parse(c?.time + "+07:00");
+  const age = now - currentTime;
+  const valid = c && age >= -60000 && age < HOUR / 2 &&
+    [c.temperature_2m, c.relative_humidity_2m, c.wind_speed_10m, c.precipitation, c.weather_code].every(Number.isFinite) &&
+    c.wind_speed_10m >= 0 && c.precipitation >= 0 && c.relative_humidity_2m >= 0 &&
+    c.relative_humidity_2m <= 100 && wmoText(c.weather_code) !== "—";
+  const h = data.hourly || {};
+  const rows = new Map();
+  for (const [i, iso] of (h.time || []).entries()) {
+    const time = Date.parse(iso + "+07:00");
+    if (!Number.isFinite(time)) continue;
+    rows.set(time, {
+      time, jam: iso.slice(11, 16), angin: h.wind_speed_10m?.[i],
+      suhu: h.temperature_2m?.[i], cuaca: wmoText(h.weather_code?.[i]),
+      peluang: h.precipitation_probability?.[i], hujan: h.precipitation?.[i]
+    });
+  }
+
+  const hour = Math.floor(now / HOUR) * HOUR;
+  const midnight = Math.floor((now + 7 * HOUR) / (24 * HOUR)) * 24 * HOUR - 7 * HOUR;
+  const daytime = Array.from({length: 13}, (_, i) => rows.get(midnight + (6 + i) * HOUR));
+  const forecast = Array.from({length: 24}, (_, i) => rows.get(hour + (i + 1) * HOUR));
+  return {
+    current: valid ? c : null,
+    hourly: daytime.every(p => Number.isFinite(p?.angin) && p.angin >= 0) ? daytime : [],
+    forecast: forecast.every(Boolean) ? forecast : [],
+    fetched: now
+  };
+}
+
+function clearWeather() {
+  state.weather = { current: null, hourly: [], forecast: [] };
+  renderWeather();
 }
 
 async function fetchWeather() {
-  const url = "https://api.open-meteo.com/v1/forecast?latitude=-7.755&longitude=111.947&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m&hourly=wind_speed_10m&wind_speed_unit=ms&timezone=Asia%2FJakarta&forecast_days=1";
-  try {
-    const res = await fetch(url);
-    const data = await res.json();
-    const c = data.current;
-    const hourly = [];
-    if (data.hourly && Array.isArray(data.hourly.time)) {
-      for (let i = 0; i < data.hourly.time.length; i++) {
-        const hh = data.hourly.time[i].slice(11, 16);
-        const hrNum = parseInt(hh.slice(0, 2), 10);
-        if (hrNum >= 6 && hrNum <= 18) {
-          hourly.push({ jam: hh, angin: Number(data.hourly.wind_speed_10m[i] || 0) });
-        }
-      }
-    }
-    state.weather = {
-      cuaca: wmoText(c.weather_code),
-      suhu: Number(c.temperature_2m),
-      terasa: Number(c.apparent_temperature),
-      lembap: Number(c.relative_humidity_2m),
-      angin: Number(c.wind_speed_10m),
-      hujan: Number(c.precipitation),
-      waktu: formatWibDisplay(c.time),
-      live: true,
-      hourly: hourly.length ? hourly : DEFAULT_HOURLY_WIND
-    };
-  } catch {
-    state.weather.waktu = "Fallback Kediri (Offline)";
-    state.weather.live = false;
+  clearTimeout(weatherTimer);
+  weatherRequest?.abort();
+  if (!navigator.onLine) {
+    weatherRequest = null;
+    clearWeather();
+    return;
   }
+  const request = new AbortController();
+  weatherRequest = request;
+  const timeout = setTimeout(() => request.abort(), 15000);
+  state.weather = { loading: true, current: null, hourly: [], forecast: [] };
   renderWeather();
-  renderKeputusanCard();
+  try {
+    const response = await fetch(weatherUrl, { signal: request.signal, cache: "no-store" });
+    if (!response.ok) throw new Error("Open-Meteo " + response.status);
+    const data = await response.json();
+    if (request !== weatherRequest) return;
+    state.weather = readWeather(data, Date.now());
+  } catch {
+    if (request !== weatherRequest) return;
+    state.weather = { current: null, hourly: [], forecast: [] };
+  } finally {
+    clearTimeout(timeout);
+  }
+  const now = Date.now();
+  const quarter = HOUR / 4;
+  const expires = state.weather.current
+    ? Date.parse(state.weather.current.time + "+07:00") + HOUR / 2 - now
+    : Infinity;
+  weatherTimer = setTimeout(fetchWeather, Math.min(quarter - now % quarter + 1000, Math.max(1000, expires)));
+  windIndex = Math.max(0, Math.min(12, (Math.floor(now / HOUR) + 7) % 24 - 6));
+  renderWeather();
 }
 
 function renderWeather() {
-  const w = state.weather;
-  document.getElementById("hdrWeather").textContent = `Cuaca API · ${w.waktu}`;
-  document.getElementById("bannerWeather").innerHTML =
-    `Informasi pelengkap fase konstruksi — tidak divalidasi (Batasan Masalah no. 3) · Per <strong>${escHtml(w.waktu)}</strong> · Sumber: <strong>Open-Meteo API</strong> (open-meteo.com · Bandara Dhoho Kediri)`;
-  document.getElementById("kCuaca").textContent = w.cuaca;
-  document.getElementById("kSuhu").textContent = `${Math.round(w.suhu)} °C`;
-  document.getElementById("kTerasa").textContent = `terasa ${Math.round(w.terasa)} °C`;
-  document.getElementById("kLembap").textContent = `${Math.round(w.lembap)} %`;
-  document.getElementById("kAngin").textContent = `${w.angin.toFixed(1)} m/s`;
-  document.getElementById("kHujan").textContent = `${w.hujan.toFixed(1)} mm`;
-  renderWindChart(w.hourly);
+  const { current: c, hourly, loading } = state.weather;
+  const status = c ? dayFormat.format(Date.parse(c.time + "+07:00")) + " " + c.time.slice(11,16) + " WIB"
+    : loading ? "Memuat cuaca…" : "Cuaca tidak tersedia";
+  byId("hdrWeather").textContent = c ? "Cuaca · " + status : status;
+  byId("bannerWeather").textContent = "Bandara Dhoho Kediri · Open-Meteo · " + status +
+    (c || loading ? "" : ". Periksa koneksi dan pilih Muat Ulang.") +
+    " · Informasi pelengkap fase konstruksi, tidak divalidasi (Batasan Masalah no. 3).";
+  byId("kCuaca").textContent = c ? wmoText(c.weather_code) : loading ? "Memuat…" : "Tidak tersedia";
+  byId("kSuhu").textContent = measurement(c?.temperature_2m, " °C");
+  byId("kTerasa").textContent = "terasa " + measurement(c?.apparent_temperature, " °C");
+  byId("kLembap").textContent = measurement(c?.relative_humidity_2m, " %");
+  byId("kAngin").textContent = measurement(c?.wind_speed_10m, " m/s", 2);
+  byId("kHujan").textContent = measurement(c?.precipitation, " mm", 1);
+  byId("rainInterval").textContent = c?.interval ? c.interval / 60 + " menit terakhir" : "Open-Meteo";
+  byId("windChartBox").hidden = byId("windControls").hidden = !hourly.length;
+  byId("windMessage").hidden = !!hourly.length;
+  byId("windMessage").textContent = loading ? "Memuat data angin…" : "Data angin per jam belum lengkap.";
+  renderWindChart(hourly);
+  renderForecast();
+  renderKeputusanCard();
+}
+
+function renderForecast() {
+  const { forecast, loading } = state.weather;
+  const list = byId("forecastList");
+  list.replaceChildren();
+  byId("forecastControls").hidden = !forecast.length;
+  byId("forecastMessage").hidden = !!forecast.length;
+  if (!forecast.length) {
+    byId("forecastMessage").textContent = loading ? "Memuat prakiraan…" : "Prakiraan 24 jam belum tersedia. Pilih Muat Ulang untuk mencoba lagi.";
+    return;
+  }
+
+  const start = forecastPage * 6;
+  const hours = forecast.slice(start, start + 6);
+  byId("forecastPrev").disabled = forecastPage === 0;
+  byId("forecastNext").disabled = start + hours.length >= forecast.length;
+  byId("forecastRange").textContent = hours[0].jam + " – " + hours[5].jam + " · " + (forecastPage + 1) + "/4";
+  list.innerHTML = hours.map(p => `
+    <li>
+      <time datetime="${new Date(p.time).toISOString()}"><b>${escHtml(p.jam)}</b> ${dayFormat.format(p.time)}</time>
+      <div class="forecast-temp"><b>${measurement(p.suhu, " °C")}</b> ${p.cuaca}</div>
+      <div>Peluang hujan <b>${measurement(p.peluang, "%")}</b></div>
+      <div>Curah hujan <b>${measurement(p.hujan, " mm", 1)}</b></div>
+      <div>Angin <b>${measurement(p.angin, " m/s", 2)}</b></div>
+    </li>`).join("");
+}
+
+function selectWind(index) {
+  const point = state.weather.hourly[index];
+  if (!point) return;
+  windIndex = index;
+  byId("windPrev").disabled = index === 0;
+  byId("windNext").disabled = index === state.weather.hourly.length - 1;
+  byId("windReading").textContent = point.jam + " WIB · " + measurement(point.angin, " m/s", 2) +
+    (point.angin > 8 ? " · Di atas batas" : "");
+  byId("windSvg").querySelectorAll("circle").forEach((dot, i) => dot.setAttribute("r", i === index ? 7 : 4));
 }
 
 function renderWindChart(points) {
   const svg = document.getElementById("windSvg");
+  if (!points.length) {
+    svg.replaceChildren();
+    byId("windReading").textContent = "";
+    return;
+  }
   const W = svg.clientWidth || 640;
   const H = Math.min(350, Math.max(210, Math.round(W * 0.52)));
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  hideChartTip();
   const pad = { top: 20, right: 20, bottom: 36, left: 36 };
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
@@ -479,35 +558,18 @@ function renderWindChart(points) {
     if (i % labelStep === 0) {
       html += `<text x="${x}" y="${H - 12}" text-anchor="middle" font-size="11" fill="#64748B">${escHtml(p.jam)}</text>`;
     }
-    html += `<circle cx="${x}" cy="${y}" r="4.2" fill="${over ? "#B91C1C" : "#2F6DB5"}" stroke="#FFFFFF" stroke-width="1.5"/>
-      <circle cx="${x}" cy="${y}" r="${Math.min(20, plotW / Math.max(1, points.length - 1) / 2)}" fill="transparent"
-      style="cursor:pointer;" tabindex="0" aria-label="${escHtml(p.jam)} WIB, ${p.angin} m/s"
-      onfocus="showChartTip(event, '${escHtml(p.jam)}', ${p.angin})" onblur="hideChartTip()"
-      onclick="showChartTip(event, '${escHtml(p.jam)}', ${p.angin})"
-      onmouseenter="showChartTip(event, '${escHtml(p.jam)}', ${p.angin})"
-      onmouseleave="hideChartTip()"/>`;
+    html += `<circle cx="${x}" cy="${y}" fill="${over ? "#B91C1C" : "#2F6DB5"}" stroke="#FFFFFF" stroke-width="1.5"/>`;
   });
 
+  // Setiap kolom waktu dapat disentuh di sepanjang tinggi grafik.
+  const step = plotW / (points.length - 1);
+  points.forEach((p, i) => {
+    html += `<rect x="${xPos(i) - step / 2}" y="0" width="${step}" height="${H}" fill="transparent"
+      style="cursor:pointer" onmouseenter="selectWind(${i})" onclick="selectWind(${i})"/>`;
+  });
   svg.innerHTML = html;
+  selectWind(windIndex);
 }
-
-window.showChartTip = function(evt, jam, angin) {
-  const box = document.getElementById("windChartBox");
-  const tip = document.getElementById("chartTooltip");
-  const rect = box.getBoundingClientRect();
-  const status = angin > 8.0 ? "⚠ Melebihi batas (Wajib SWA)" : "✓ Aman (<= 8,0 m/s)";
-  tip.innerHTML = `<strong>${jam} WIB</strong><br>Angin: <strong>${angin.toFixed(1)} m/s</strong><br>${status}`;
-  tip.style.display = "block";
-  const point = evt.currentTarget.getBoundingClientRect();
-  const left = Math.max(0, Math.min(rect.width - tip.offsetWidth, point.left + point.width / 2 - rect.left + 10));
-  const top = Math.max(0, point.top - rect.top - tip.offsetHeight);
-  tip.style.left = left + "px";
-  tip.style.top = top + "px";
-};
-
-window.hideChartTip = function() {
-  document.getElementById("chartTooltip").style.display = "none";
-};
 
 // ==================== TABS & EMBED ====================
 window.switchTab = function(tab) {
@@ -526,7 +588,9 @@ function renderEmbed() {
   const url = getPbiUrl(mode) || getPbiUrl("desktop");
   const frame = document.getElementById("pbiFrame");
   const box = document.getElementById("embedSetupBox");
+  byId("reportHelp").hidden = !isValidHttpsUrl(url);
   if (url && isValidHttpsUrl(url)) {
+    byId("openReport").href = url;
     frame.style.display = "block";
     if (frame.src !== url) frame.src = url;
     box.style.display = "none";
@@ -595,12 +659,12 @@ window.openLoginModal = function() {
   }
   document.getElementById("loginErr").textContent = "";
   document.getElementById("inputPassword").value = "";
-  document.getElementById("modalLogin").classList.add("open");
-  setTimeout(() => document.getElementById("inputPassword").focus(), 50);
+  byId("inputPassword").type = "password";
+  byId("modalLogin").showModal();
 };
 
 window.closeLoginModal = function() {
-  document.getElementById("modalLogin").classList.remove("open");
+  byId("modalLogin").close();
 };
 
 window.togglePassVis = function() {
@@ -787,12 +851,12 @@ function renderKeputusanCard() {
   const hasWarn = relevant.some(r => ["Perlu dicek", "Padat"].includes(r.status));
 
   let val = "Boleh dilanjutkan";
-  let sub = "Angin ≤ 8,0 m/s, tidak hujan & syarat JSA terpenuhi";
+  let sub = "Otomatis · Cuaca saat ini dan checklist";
   let cls = "status-ok";
 
   if (mode === "Boleh dilanjutkan") {
     val = "Boleh dilanjutkan";
-    sub = "Dipilih pengawas/HSE · memenuhi JSA";
+    sub = "Dipilih pengawas/HSE";
     cls = "status-ok";
   } else if (mode === "Dilanjutkan dgn pengawasan") {
     val = "Lanjut dgn pengawasan";
@@ -803,25 +867,39 @@ function renderKeputusanCard() {
     sub = "Dihentikan sementara (SWA) oleh HSE";
     cls = "status-stop";
   } else {
-    if (state.weather.angin > 8.0) {
-      val = "Tidak dilanjutkan (SWA)";
-      sub = "Angin > 8,0 m/s · wajib SWA (JSA)";
-      cls = "status-stop";
-    } else if (state.weather.hujan > 0) {
-      val = "Tidak dilanjutkan (SWA)";
-      sub = "Terjadi hujan · tunda kerja ketinggian";
-      cls = "status-stop";
-    } else if (hasStop) {
+    const { current, loading } = state.weather;
+    if (hasStop) {
       val = "Tidak dilanjutkan (SWA)";
       sub = "Syarat kondisi area/lalu lintas belum aman";
       cls = "status-stop";
+    } else if (!current) {
+      val = loading ? "Menunggu data" : "Cuaca tidak tersedia";
+      sub = "Keputusan otomatis belum tersedia";
+      cls = "status-warn";
+    } else if (current.wind_speed_10m > 8.0) {
+      val = "Tidak dilanjutkan (SWA)";
+      sub = "Angin > 8,0 m/s · wajib SWA (JSA)";
+      cls = "status-stop";
+    } else if (current.precipitation > 0) {
+      val = "Tidak dilanjutkan (SWA)";
+      sub = "Terjadi hujan · tunda kerja ketinggian";
+      cls = "status-stop";
+    } else if (!state.cloudSynced || !relevant.length || relevant.some(r => statusClass(r.status) === "stop")) {
+      val = "Menunggu checklist";
+      sub = "Keputusan otomatis belum tersedia";
+      cls = "status-warn";
     } else if (hasWarn) {
       val = "Lanjut dgn pengawasan";
-      sub = "Cuaca aman · ada item perlu dicek/padat";
+      sub = "Ada item perlu dicek/padat";
       cls = "status-warn";
     }
   }
 
+  if (mode !== "Otomatis") {
+    sub = state.cloudSynced ? sub : "Pilihan HSE lokal · Belum tersinkron";
+    if (!state.weather.current) sub += " · Cuaca belum tersedia";
+    if ((!state.cloudSynced || !state.weather.current) && cls === "status-ok") cls = "status-warn";
+  }
   const card = document.getElementById("kKeputusanCard");
   card.className = "kpi-card " + cls;
   document.getElementById("kKeputusanTitle").textContent = `Keputusan · ${jobLabel}`;
@@ -1008,11 +1086,11 @@ window.openSettingsModal = function() {
   document.getElementById("setPbiUrl").value = getPbiUrl("desktop");
   document.getElementById("setMobilePbiUrl").value = getPbiUrl("mobile");
   document.getElementById("setGasUrl").value = getGasUrl();
-  document.getElementById("modalSettings").classList.add("open");
+  byId("modalSettings").showModal();
 };
 
 window.closeSettingsModal = function() {
-  document.getElementById("modalSettings").classList.remove("open");
+  byId("modalSettings").close();
 };
 
 window.saveSettings = async function() {
@@ -1075,6 +1153,42 @@ window.refreshAllData = async function() {
   });
   mobileScreen.addEventListener("change", applyDisplayMode);
   applyDisplayMode();
+
+  byId("reportHelp").onclick = () => byId("modalReport").showModal();
+  byId("reloadReport").onclick = () => {
+    byId("modalReport").close();
+    byId("pbiFrame").src = byId("openReport").href;
+  };
+  byId("openReport").onclick = () => byId("modalReport").close();
+  document.querySelectorAll("dialog").forEach(dialog => {
+    dialog.addEventListener("keydown", event => {
+      if (event.key !== "Tab") return;
+      const controls = dialog.querySelectorAll("button:enabled, input:enabled, a[href]");
+      const first = controls[0], last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    });
+  });
+  byId("forecastPrev").onclick = () => { forecastPage--; renderForecast(); };
+  byId("forecastNext").onclick = () => { forecastPage++; renderForecast(); };
+  byId("windPrev").onclick = () => selectWind(windIndex - 1);
+  byId("windNext").onclick = () => selectWind(windIndex + 1);
+  window.addEventListener("offline", () => {
+    state.cloudSynced = false;
+    updateSyncBadge();
+    fetchWeather();
+  });
+  window.addEventListener("online", refreshAllData);
+  document.addEventListener("visibilitychange", () => {
+    const quarter = HOUR / 4;
+    const outdated = Math.floor((state.weather.fetched || 0) / quarter) !== Math.floor(Date.now() / quarter);
+    if (!document.hidden && !state.weather.loading && outdated) fetchWeather();
+  });
 
   // Restore active tab session if already logged in during current browser tab
   if (sessionStorage.getItem("bim8d_hse_unlocked") === "1" && sessionStorage.getItem("bim8d_hse_pass")) {

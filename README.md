@@ -6,6 +6,14 @@ Portal website interaktif Sistem Informasi Keselamatan dan Kesehatan Kerja (K3) 
 - **Dashboard BIM 8D (Power BI):** Visualisasi interaktif 4 halaman (Ringkasan, Model 8D, Simulasi 4D, Validasi 100%) terhubung dengan Autodesk Data Exchange 3D Viewer dan 5 dokumen JSA proyek.
 - **Info Lapangan Live:** Data cuaca *real-time* dari Open-Meteo API (Bandara Dhoho Kediri), grafik kecepatan angin per jam terhadap batas aman **8,0 m/s** (JSA WMS-0005 Rev. 04), serta pencatatan **Kondisi lalu lintas kendaraan**, **Kondisi area kerja**, **Catatan lapangan** (lengkap dengan tanggal & waktu), dan **Keputusan kerja** yang terproteksi password HSE dan tersinkronisasi melalui Google Sheets.
 
+## Prakiraan dan kondisi saat ini
+
+Di **Info Lapangan**, gunakan tombol sebelumnya dan berikutnya pada **Prakiraan cuaca 24 jam ke depan**. Setiap halaman memuat enam jam, mulai dari jam penuh berikutnya menurut WIB. Setiap jam menampilkan tanggal, suhu, kondisi cuaca, peluang hujan, curah hujan dan kecepatan angin. Sumber data adalah [Open-Meteo](https://open-meteo.com/en/docs) untuk koordinat proyek di sekitar Bandara Dhoho Kediri.
+
+Portal meminta pembaruan setiap 15 menit saat halaman aktif. Pilih **Muat Ulang** untuk meminta pembaruan secara manual. Tanda “—” berarti nilai tidak tersedia. Grafik angin tetap menampilkan jam kerja hari ini, pukul 06.00 sampai 18.00 WIB. Gunakan tombol di bawah grafik untuk membaca satu jam secara tepat.
+
+Prakiraan 24 jam hanya untuk informasi. Perhitungan otomatis menggunakan kondisi saat ini dan checklist. Saat cuaca gagal dimuat, tidak lengkap atau berumur 30 menit atau lebih, portal tidak memberikan persetujuan otomatis. Pilihan manual pengawas HSE ditandai terpisah.
+
 ## Mode tampilan
 
 Di menu **Mode**, pilih **Otomatis**, **Mobile**, atau **Desktop**. Browser mengingat pilihan ini. Kembali ke **Otomatis** agar laporan mengikuti ukuran layar.
@@ -15,6 +23,8 @@ Di menu **Mode**, pilih **Otomatis**, **Mobile**, atau **Desktop**. Browser meng
 - **Desktop** memakai laporan dari `POWERBI_EMBED_URL`. Pada layar kecil, putar ponsel ke posisi mendatar agar grafik lebih besar.
 
 Kedua URL berada di `config.js`. Pergantian laporan memuat ulang Power BI sehingga pilihan filter di laporan sebelumnya bisa hilang.
+
+Jika laporan tidak terbuka, pilih tombol **?** di samping menu mode untuk memuat ulang Power BI atau membuka laporan aktif di tab baru.
 
 ## Akses Website
 https://ivanzl887.github.io/bim8d-k3-tolkediri/

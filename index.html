@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sistem Informasi K3 · BIM 8D — Tol Kediri–Tulungagung Seksi 2</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=24h" />
 </head>
 <body>
   <!-- ==================== TOP NAVIGATION ==================== -->
@@ -27,14 +27,15 @@
       </button>
     </nav>
 
-    <label class="mode-picker">
-      <span>Mode</span>
+    <div class="mode-picker">
+      <label for="displayMode">Mode</label>
       <select id="displayMode" aria-label="Mode tampilan">
         <option value="auto">Otomatis</option>
         <option value="mobile">Mobile</option>
         <option value="desktop">Desktop</option>
       </select>
-    </label>
+      <button id="reportHelp" type="button" title="Bantuan Power BI" aria-label="Bantuan Power BI" aria-haspopup="dialog">?</button>
+    </div>
 
     <div class="topbar-right">
       <span class="weather-chip" id="hdrWeather">Memuat cuaca API...</span>
@@ -141,18 +142,34 @@
         <div class="kpi-card">
           <div>
             <div class="kpi-title">Curah hujan</div>
-            <div class="kpi-sub">per jam (Open-Meteo)</div>
+            <div class="kpi-sub" id="rainInterval">Open-Meteo</div>
           </div>
           <div class="kpi-val" id="kHujan">—</div>
         </div>
-        <div class="kpi-card status-ok" id="kKeputusanCard">
+        <div class="kpi-card status-warn" id="kKeputusanCard" role="status">
           <div>
             <div class="kpi-title" id="kKeputusanTitle">Keputusan · Semua Pekerjaan</div>
             <div class="kpi-sub" id="kKeputusanSub">Memeriksa cuaca & checklist...</div>
           </div>
-          <div class="kpi-val" id="kKeputusanVal">Boleh dilanjutkan</div>
+          <div class="kpi-val" id="kKeputusanVal">Menunggu data</div>
         </div>
       </div>
+
+      <section class="card forecast" aria-labelledby="forecastTitle">
+        <div class="card-head">
+          <div>
+            <h3 id="forecastTitle">Prakiraan cuaca 24 jam ke depan</h3>
+            <p class="card-sub">Bandara Dhoho, Kediri · WIB · <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></p>
+          </div>
+          <div class="hour-controls" id="forecastControls" hidden>
+            <button class="btn btn-ghost" id="forecastPrev" aria-label="Enam jam sebelumnya">‹</button>
+            <span id="forecastRange" role="status"></span>
+            <button class="btn btn-ghost" id="forecastNext" aria-label="Enam jam berikutnya">›</button>
+          </div>
+        </div>
+        <p class="data-message" id="forecastMessage" role="status">Memuat prakiraan…</p>
+        <ol class="forecast-list" id="forecastList"></ol>
+      </section>
 
       <!-- Middle 2-Column Layout -->
       <div class="mid-grid">
@@ -168,9 +185,14 @@
             <span class="leg-item"><span class="leg-line wind"></span>Angin (m/s)</span>
             <span class="leg-item"><span class="leg-line limit"></span>Batas angin (8,0 m/s JSA)</span>
           </div>
-          <div class="chart-box" id="windChartBox">
-            <svg class="wind-svg" id="windSvg" viewBox="0 0 640 310" preserveAspectRatio="xMidYMid meet"></svg>
-            <div class="chart-tooltip" id="chartTooltip"></div>
+          <p class="data-message" id="windMessage">Memuat data angin…</p>
+          <div class="chart-box" id="windChartBox" hidden>
+            <svg class="wind-svg" id="windSvg" aria-label="Grafik angin pukul 06.00 hingga 18.00 WIB" viewBox="0 0 640 310" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+          <div class="hour-controls" id="windControls" hidden>
+            <button class="btn btn-ghost" id="windPrev" aria-label="Jam sebelumnya">‹</button>
+            <output id="windReading"></output>
+            <button class="btn btn-ghost" id="windNext" aria-label="Jam berikutnya">›</button>
           </div>
         </div>
 
@@ -198,11 +220,11 @@
               </table>
             </div>
             <div class="add-form hse-only">
-              <select class="ctrl" id="newLaluJob" title="Pekerjaan"></select>
-              <input type="text" id="newLaluItem" placeholder="Tambah item kondisi lalu lintas..." />
-              <select class="ctrl" id="newLaluStatus">
+              <label>Pekerjaan<select class="ctrl" id="newLaluJob"></select></label>
+              <label class="item-field">Item lalu lintas<input type="text" id="newLaluItem" /></label>
+              <label>Status<select class="ctrl" id="newLaluStatus">
                 <option>Lancar</option><option>Terkendali</option><option>Padat</option><option>Macet</option><option>Ya</option><option>Tidak</option>
-              </select>
+              </select></label>
               <button class="btn btn-primary" onclick="addKondisi('Lalu lintas')">+ Tambah</button>
             </div>
           </div>
@@ -229,11 +251,11 @@
               </table>
             </div>
             <div class="add-form hse-only">
-              <select class="ctrl" id="newAreaJob" title="Pekerjaan"></select>
-              <input type="text" id="newAreaItem" placeholder="Tambah checklist area kerja..." />
-              <select class="ctrl" id="newAreaStatus">
+              <label>Pekerjaan<select class="ctrl" id="newAreaJob"></select></label>
+              <label class="item-field">Item area kerja<input type="text" id="newAreaItem" /></label>
+              <label>Status<select class="ctrl" id="newAreaStatus">
                 <option>Ya</option><option>Aman</option><option>Perlu dicek</option><option>Tidak</option><option>Tidak aman</option>
-              </select>
+              </select></label>
               <button class="btn btn-primary" onclick="addKondisi('Area kerja')">+ Tambah</button>
             </div>
           </div>
@@ -264,12 +286,12 @@
             <tbody id="tbodyCatatan"></tbody>
           </table>
         </div>
-        <div class="add-form hse-only">
-          <input type="date" id="newCatTanggal" title="Tanggal catatan" />
-          <input type="time" id="newCatJam" value="10:30" title="Waktu catatan" />
-          <select class="ctrl" id="newCatJob" title="Pekerjaan"></select>
-          <input type="text" id="newCatPelapor" placeholder="Pelapor (mis. Hana Fatma / HSE)" />
-          <input type="text" id="newCatTeks" placeholder="Tulis catatan lapangan / TBM / P2H / status cuaca..." />
+        <div class="add-form notes-form hse-only">
+          <label>Tanggal<input type="date" id="newCatTanggal" /></label>
+          <label>Waktu<input type="time" id="newCatJam" value="10:30" /></label>
+          <label>Pekerjaan<select class="ctrl" id="newCatJob"></select></label>
+          <label>Pelapor<input type="text" id="newCatPelapor" /></label>
+          <label class="item-field">Catatan lapangan<input type="text" id="newCatTeks" /></label>
           <button class="btn btn-primary" onclick="addCatatan()">+ Tambah Catatan</button>
         </div>
       </div>
@@ -287,8 +309,22 @@
     </main>
   </section>
 
+  <dialog class="modal-backdrop" id="modalReport" aria-labelledby="reportTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="reportTitle">Bantuan Power BI</h3>
+        <button class="modal-close" onclick="this.closest('dialog').close()" aria-label="Tutup">&times;</button>
+      </div>
+      <p class="modal-desc">Jika laporan belum muncul, periksa koneksi internet. Coba muat ulang laporan atau buka di tab baru. Pilihan filter bisa berubah setelah dimuat ulang.</p>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="reloadReport">Muat ulang laporan</button>
+        <a class="btn btn-navy" id="openReport" target="_blank" rel="noopener noreferrer">Buka di tab baru</a>
+      </div>
+    </div>
+  </dialog>
+
   <!-- ==================== MODAL 1: LOGIN PASSWORD HSE ==================== -->
-  <div class="modal-backdrop" id="modalLogin" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+  <dialog class="modal-backdrop" id="modalLogin" aria-labelledby="loginTitle">
     <div class="modal-card">
       <div class="modal-head">
         <h3 id="loginTitle">🔒 Login Mode Edit HSE</h3>
@@ -302,7 +338,7 @@
         <div class="field-group">
           <label for="inputPassword">Password HSE</label>
           <div class="pass-wrap">
-            <input type="password" id="inputPassword" placeholder="Masukkan password HSE..." autocomplete="current-password" required />
+            <input type="password" id="inputPassword" placeholder="Masukkan password HSE..." autocomplete="current-password" required autofocus />
             <button type="button" class="btn btn-ghost" onclick="togglePassVis()">Lihat</button>
           </div>
           <div class="err-text" id="loginErr"></div>
@@ -314,10 +350,10 @@
       </form>
       <div class="hint-box" id="loginModeHint"></div>
     </div>
-  </div>
+  </dialog>
 
   <!-- ==================== MODAL 2: PENGATURAN EMBED & GOOGLE SHEETS ==================== -->
-  <div class="modal-backdrop" id="modalSettings" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <dialog class="modal-backdrop" id="modalSettings" aria-labelledby="settingsTitle">
     <div class="modal-card wide">
       <div class="modal-head">
         <h3 id="settingsTitle">⚙ Pengaturan Tautan Website</h3>
@@ -344,12 +380,12 @@
         <button type="button" class="btn btn-navy" onclick="saveSettings()">Simpan & Terapkan</button>
       </div>
     </div>
-  </div>
+  </dialog>
 
   <!-- ==================== TOAST ==================== -->
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status"></div>
 
   <script src="config.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=24h"></script>
 </body>
 </html>
