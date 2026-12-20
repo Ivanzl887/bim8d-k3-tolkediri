@@ -1,7 +1,7 @@
 /* ============================================================================
  * PORTAL WEBSITE BIM 8D K3 — APLIKASI UTAMA (app.js)
  * Fitur:
- *  - Embed Dashboard Power BI Publish to Web (5 halaman)
+ *  - Embed Dashboard Power BI Publish to Web (desktop dan mobile)
  *  - Info Lapangan Live (Cuaca Open-Meteo API + Grafik Angin per Jam JSA 8 m/s)
  *  - Mode Publik (Hanya Lihat) vs Mode Edit HSE (Terproteksi Password)
  *  - Sinkronisasi Cloud Real-Time via Google Sheets + Apps Script (Gratis)
@@ -106,10 +106,24 @@ let state = {
 };
 
 // ==================== HELPERS ====================
-function getPbiUrl() {
-  const fromCfg = (CFG.POWERBI_EMBED_URL || "").trim();
-  const fromLocal = (localStorage.getItem("bim8d_pbi_url") || "").trim();
-  return fromCfg || fromLocal;
+const mobileScreen = matchMedia("(max-width: 820px), (pointer: coarse) and (max-width: 960px) and (max-height: 500px)");
+const modePicker = document.getElementById("displayMode");
+let reportPreview = {};
+
+function getPbiUrl(mode) {
+  if (reportPreview[mode]) return reportPreview[mode];
+  if (mode === "mobile") {
+    return (CFG.POWERBI_MOBILE_EMBED_URL || localStorage.getItem("bim8d_pbi_mobile_url") || "").trim();
+  }
+  return (CFG.POWERBI_EMBED_URL || localStorage.getItem("bim8d_pbi_url") || "").trim();
+}
+
+function applyDisplayMode() {
+  const automatic = mobileScreen.matches ? "mobile" : "desktop";
+  const mode = modePicker.value === "auto" ? automatic : modePicker.value;
+  document.body.dataset.mode = mode;
+  modePicker.title = "Tampilan " + (mode === "mobile" ? "Mobile" : "Desktop");
+  renderEmbed();
 }
 
 function getGasUrl() {
@@ -424,7 +438,10 @@ function renderWeather() {
 
 function renderWindChart(points) {
   const svg = document.getElementById("windSvg");
-  const W = 640, H = 310;
+  const W = svg.clientWidth || 640;
+  const H = Math.min(350, Math.max(210, Math.round(W * 0.52)));
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  hideChartTip();
   const pad = { top: 20, right: 20, bottom: 36, left: 36 };
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
@@ -454,13 +471,19 @@ function renderWindChart(points) {
   html += `<polyline points="${linePts.join(" ")}" fill="none" stroke="#2F6DB5" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>`;
 
   // X labels + interactive dots
+  const labelStep = Math.max(1, Math.ceil((points.length - 1) * 38 / plotW));
   points.forEach((p, i) => {
     const x = xPos(i);
     const y = yPos(p.angin);
     const over = p.angin > 8.0;
-    html += `<text x="${x}" y="${H - 12}" text-anchor="middle" font-size="10.5" fill="#64748B">${escHtml(p.jam)}</text>`;
-    html += `<circle cx="${x}" cy="${y}" r="4.2" fill="${over ? "#B91C1C" : "#2F6DB5"}" stroke="#FFFFFF" stroke-width="1.5"
-      style="cursor:pointer;"
+    if (i % labelStep === 0) {
+      html += `<text x="${x}" y="${H - 12}" text-anchor="middle" font-size="11" fill="#64748B">${escHtml(p.jam)}</text>`;
+    }
+    html += `<circle cx="${x}" cy="${y}" r="4.2" fill="${over ? "#B91C1C" : "#2F6DB5"}" stroke="#FFFFFF" stroke-width="1.5"/>
+      <circle cx="${x}" cy="${y}" r="${Math.min(20, plotW / Math.max(1, points.length - 1) / 2)}" fill="transparent"
+      style="cursor:pointer;" tabindex="0" aria-label="${escHtml(p.jam)} WIB, ${p.angin} m/s"
+      onfocus="showChartTip(event, '${escHtml(p.jam)}', ${p.angin})" onblur="hideChartTip()"
+      onclick="showChartTip(event, '${escHtml(p.jam)}', ${p.angin})"
       onmouseenter="showChartTip(event, '${escHtml(p.jam)}', ${p.angin})"
       onmouseleave="hideChartTip()"/>`;
   });
@@ -475,8 +498,9 @@ window.showChartTip = function(evt, jam, angin) {
   const status = angin > 8.0 ? "⚠ Melebihi batas (Wajib SWA)" : "✓ Aman (<= 8,0 m/s)";
   tip.innerHTML = `<strong>${jam} WIB</strong><br>Angin: <strong>${angin.toFixed(1)} m/s</strong><br>${status}`;
   tip.style.display = "block";
-  const left = Math.min(rect.width - 175, Math.max(8, evt.clientX - rect.left + 10));
-  const top = Math.max(8, evt.clientY - rect.top - 56);
+  const point = evt.currentTarget.getBoundingClientRect();
+  const left = Math.max(0, Math.min(rect.width - tip.offsetWidth, point.left + point.width / 2 - rect.left + 10));
+  const top = Math.max(0, point.top - rect.top - tip.offsetHeight);
   tip.style.left = left + "px";
   tip.style.top = top + "px";
 };
@@ -488,19 +512,23 @@ window.hideChartTip = function() {
 // ==================== TABS & EMBED ====================
 window.switchTab = function(tab) {
   state.activeTab = tab;
+  document.getElementById("tabDashboard").setAttribute("aria-pressed", tab === "dashboard");
+  document.getElementById("tabLapangan").setAttribute("aria-pressed", tab === "lapangan");
   document.getElementById("tabDashboard").classList.toggle("active", tab === "dashboard");
   document.getElementById("tabLapangan").classList.toggle("active", tab === "lapangan");
   document.getElementById("viewDashboard").classList.toggle("active", tab === "dashboard");
   document.getElementById("viewLapangan").classList.toggle("active", tab === "lapangan");
+  window.scrollTo(0, 0);
 };
 
 function renderEmbed() {
-  const url = getPbiUrl();
+  const mode = document.body.dataset.mode;
+  const url = getPbiUrl(mode) || getPbiUrl("desktop");
   const frame = document.getElementById("pbiFrame");
   const box = document.getElementById("embedSetupBox");
   if (url && isValidHttpsUrl(url)) {
-    if (frame.src !== url) frame.src = url;
     frame.style.display = "block";
+    if (frame.src !== url) frame.src = url;
     box.style.display = "none";
   } else {
     frame.style.display = "none";
@@ -514,7 +542,8 @@ window.applyQuickPbiUrl = function() {
     showToast("Masukkan tautan HTTPS Power BI yang valid (https://app.powerbi.com/view?r=...).", "err");
     return;
   }
-  localStorage.setItem("bim8d_pbi_url", val);
+  const key = document.body.dataset.mode === "mobile" ? "bim8d_pbi_mobile_url" : "bim8d_pbi_url";
+  localStorage.setItem(key, val);
   renderEmbed();
   showToast("Dashboard Power BI berhasil dimuat!", "ok");
 };
@@ -976,7 +1005,8 @@ window.exportCSV = function(type) {
 
 window.openSettingsModal = function() {
   if (!requireHSE()) return;
-  document.getElementById("setPbiUrl").value = getPbiUrl();
+  document.getElementById("setPbiUrl").value = getPbiUrl("desktop");
+  document.getElementById("setMobilePbiUrl").value = getPbiUrl("mobile");
   document.getElementById("setGasUrl").value = getGasUrl();
   document.getElementById("modalSettings").classList.add("open");
 };
@@ -987,8 +1017,9 @@ window.closeSettingsModal = function() {
 
 window.saveSettings = async function() {
   const pbi = document.getElementById("setPbiUrl").value.trim();
+  const mobilePbi = document.getElementById("setMobilePbiUrl").value.trim();
   const gas = document.getElementById("setGasUrl").value.trim();
-  if (pbi && !isValidHttpsUrl(pbi)) {
+  if ((pbi && !isValidHttpsUrl(pbi)) || (mobilePbi && !isValidHttpsUrl(mobilePbi))) {
     showToast("Link Power BI harus diawali https://", "err");
     return;
   }
@@ -997,6 +1028,8 @@ window.saveSettings = async function() {
     return;
   }
   localStorage.setItem("bim8d_pbi_url", pbi);
+  localStorage.setItem("bim8d_pbi_mobile_url", mobilePbi);
+  reportPreview = { desktop: pbi, mobile: mobilePbi };
   localStorage.setItem("bim8d_gas_url", gas);
   closeSettingsModal();
   renderEmbed();
@@ -1010,8 +1043,10 @@ window.saveSettings = async function() {
 
 window.copyConfigSnippet = async function() {
   const pbi = document.getElementById("setPbiUrl").value.trim();
+  const mobilePbi = document.getElementById("setMobilePbiUrl").value.trim();
   const gas = document.getElementById("setGasUrl").value.trim();
-  const snippet = `window.BIM8D_CONFIG = {\n  POWERBI_EMBED_URL: ${JSON.stringify(pbi)},\n  APPS_SCRIPT_URL: ${JSON.stringify(gas)},\n  PROJECT_TITLE: ${JSON.stringify(CFG.PROJECT_TITLE || "Sistem Informasi K3 · BIM 8D")},\n  PROJECT_SUBTITLE: ${JSON.stringify(CFG.PROJECT_SUBTITLE || "Tol Kediri–Tulungagung Seksi 2 · Girder P3–P4")},\n  LOCAL_PASSWORD_SHA256: ${JSON.stringify(CFG.LOCAL_PASSWORD_SHA256 || "471c1404d6d1d2478aa3132ea69ff5a7ceacdac771627a7091d62cb64a4c03fd")}\n};`;
+  const config = { ...CFG, POWERBI_EMBED_URL: pbi, POWERBI_MOBILE_EMBED_URL: mobilePbi, APPS_SCRIPT_URL: gas };
+  const snippet = `window.BIM8D_CONFIG = ${JSON.stringify(config, null, 2)};`;
   try {
     await navigator.clipboard.writeText(snippet);
     showToast("Kode config.js tersalin! Tempel ke file config.js sebelum upload.", "ok");
@@ -1032,7 +1067,14 @@ window.refreshAllData = async function() {
   if (catTglEl) catTglEl.value = todayIso();
 
   loadLocalState();
-  renderEmbed();
+  const savedMode = localStorage.getItem("bim8d_display_mode");
+  modePicker.value = ["mobile", "desktop"].includes(savedMode) ? savedMode : "auto";
+  modePicker.addEventListener("change", () => {
+    localStorage.setItem("bim8d_display_mode", modePicker.value);
+    applyDisplayMode();
+  });
+  mobileScreen.addEventListener("change", applyDisplayMode);
+  applyDisplayMode();
 
   // Restore active tab session if already logged in during current browser tab
   if (sessionStorage.getItem("bim8d_hse_unlocked") === "1" && sessionStorage.getItem("bim8d_hse_pass")) {
@@ -1042,7 +1084,14 @@ window.refreshAllData = async function() {
 
   applyAuthUI();
   updateSyncBadge();
-  renderWindChart(DEFAULT_HOURLY_WIND);
+  let chartWidth = 0;
+  new ResizeObserver(([entry]) => {
+    const width = entry.contentRect.width;
+    if (width && width !== chartWidth) {
+      chartWidth = width;
+      renderWindChart(state.weather.hourly);
+    }
+  }).observe(document.getElementById("windChartBox"));
 
   await Promise.all([fetchWeather(), fetchCloudData(true)]);
 })();
