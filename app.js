@@ -1,10 +1,10 @@
 /* ============================================================================
- * PORTAL WEBSITE BIM 8D K3 — APLIKASI UTAMA (app.js)
+ * PORTAL WEBSITE BIM 8D K3: APLIKASI UTAMA (app.js)
  * Fitur:
  *  - Embed Dashboard Power BI Publish to Web (desktop dan mobile)
  *  - Info Lapangan Live (Cuaca Open-Meteo API + Grafik Angin per Jam JSA 8 m/s)
  *  - Mode Publik (Hanya Lihat) vs Mode Edit HSE (Terproteksi Password)
- *  - Sinkronisasi Cloud Real-Time via Google Sheets + Apps Script (Gratis)
+ *  - Sinkronisasi Cloud Real-Time via Google Sheets + Apps Script
  *    dengan fallback otomatis Mode Lokal Browser
  * ============================================================================ */
 
@@ -72,6 +72,14 @@ const DEFAULT_CATATAN = [
   { id:"C-15", kode:"SL",   jam:"10:30", pelapor:"HSE & Supervisor",         catatan:"Verifikasi metode pengecoran, grooving, curing compound & barikade tepi jembatan" }
 ];
 
+// Ikon SVG fungsional (status kunci & sinkronisasi) agar konsisten lintas perangkat mobile
+const ICONS = {
+  lock: `<svg class="ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>`,
+  unlock: `<svg class="ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 4.7-1.2"/></svg>`,
+  cloud: `<svg class="ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12h7.3a2.7 2.7 0 0 0 .4-5.4A3.8 3.8 0 0 0 4.9 6 2.8 2.8 0 0 0 4.5 12Z"/></svg>`,
+  warn: `<svg class="ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5 14 13H2L8 2.5Z"/><path d="M8 6.5v3"/><circle cx="8" cy="11.2" r="0.6" fill="currentColor" stroke="none"/></svg>`,
+  local: `<svg class="ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M5 3v3.5h6V3"/><path d="M5.5 13v-3.5h5V13"/></svg>`
+};
 
 // ==================== STATE ====================
 const CFG = window.BIM8D_CONFIG || {};
@@ -89,9 +97,10 @@ let state = {
 };
 
 // ==================== HELPERS ====================
-const mobileScreen = matchMedia("(max-width: 820px), (pointer: coarse) and (max-width: 960px) and (max-height: 500px)");
+const mobileScreen = matchMedia("(max-width: 600px)");
 const modePicker = document.getElementById("displayMode");
 let reportPreview = {};
+let embedLoadTimer = null;
 
 function getPbiUrl(mode) {
   if (reportPreview[mode]) return reportPreview[mode];
@@ -171,7 +180,7 @@ function showToast(msg, type = "ok") {
   toastTimer = setTimeout(() => { el.className = "toast"; }, 3400);
 }
 
-// Pure-JS SHA-256 (FIPS 180-4) — works reliably even on file:// without crypto.subtle
+// Pure-JS SHA-256 (FIPS 180-4) untuk fallback verifikasi lokal tanpa crypto.subtle
 function sha256Hex(ascii) {
   function rightRotate(value, amount) {
     return (value >>> amount) | (value << (32 - amount));
@@ -280,7 +289,7 @@ async function fetchCloudData(silent = false) {
       return true;
     }
     throw new Error(data.error || "Respons server tidak valid");
-  } catch (err) {
+  } catch {
     state.cloudSynced = false;
     updateSyncBadge();
     if (!silent) showToast("Gagal memuat Google Sheets, memakai data lokal.", "err");
@@ -320,7 +329,7 @@ async function postCloudAction(payload) {
     renderLapangan();
     if (data.message) showToast(data.message, "ok");
     return { ok: true, data };
-  } catch (err) {
+  } catch {
     showToast("Koneksi ke Google Sheets terputus. Coba lagi.", "err");
     return { ok: false };
   } finally {
@@ -335,16 +344,16 @@ function updateSyncBadge() {
   const gasUrl = getGasUrl();
   if (gasUrl && state.cloudSynced) {
     badge.className = "sync-pill cloud";
-    badge.textContent = "☁️ Tersinkron Google Sheets";
-    if (adminNote) adminNote.textContent = "Terhubung Google Sheets — setiap perubahan langsung tampil ke semua perangkat.";
+    badge.innerHTML = `${ICONS.cloud}<span>Tersinkron Google Sheets</span>`;
+    if (adminNote) adminNote.textContent = "Terhubung Google Sheets. Setiap perubahan langsung tampil ke semua perangkat.";
   } else if (gasUrl) {
     badge.className = "sync-pill local";
-    badge.textContent = "⚠ Cloud Belum Terjangkau";
-    if (adminNote) adminNote.textContent = "URL Apps Script terisi tetapi belum terhubung — cek izin Deploy (Anyone).";
+    badge.innerHTML = `${ICONS.warn}<span>Cloud Belum Terjangkau</span>`;
+    if (adminNote) adminNote.textContent = "URL Apps Script terisi tetapi belum terhubung. Periksa izin Deploy (Anyone).";
   } else {
     badge.className = "sync-pill local";
-    badge.textContent = "💾 Mode Demo Lokal";
-    if (adminNote) adminNote.textContent = "Mode Demo Lokal (browser). Isi APPS_SCRIPT_URL di config.js agar sinkron lintas HP/laptop.";
+    badge.innerHTML = `${ICONS.local}<span>Mode Demo Lokal</span>`;
+    if (adminNote) adminNote.textContent = "Mode Demo Lokal (browser). Isi APPS_SCRIPT_URL di config.js agar sinkron lintas perangkat.";
   }
 }
 
@@ -362,7 +371,7 @@ function wmoText(code) {
   if ([66, 67].includes(code)) return "Hujan beku";
   if ([71, 73, 75, 77, 85, 86].includes(code)) return "Salju";
   if ([95, 96, 99].includes(code)) return "Badai petir";
-  return "—";
+  return "-";
 }
 
 const HOUR = 3600000;
@@ -375,7 +384,7 @@ let weatherRequest;
 let weatherTimer;
 
 function measurement(value, unit, decimals = 0) {
-  return Number.isFinite(value) ? value.toFixed(decimals).replace(".", ",") + unit : "—";
+  return Number.isFinite(value) ? value.toFixed(decimals).replace(".", ",") + unit : "-";
 }
 
 // Open-Meteo mengirim waktu lokal WIB tanpa akhiran zona waktu.
@@ -386,7 +395,7 @@ function readWeather(data, now) {
   const valid = c && age >= -60000 && age < HOUR / 2 &&
     [c.temperature_2m, c.relative_humidity_2m, c.wind_speed_10m, c.precipitation, c.weather_code].every(Number.isFinite) &&
     c.wind_speed_10m >= 0 && c.precipitation >= 0 && c.relative_humidity_2m >= 0 &&
-    c.relative_humidity_2m <= 100 && wmoText(c.weather_code) !== "—";
+    c.relative_humidity_2m <= 100 && wmoText(c.weather_code) !== "-";
   const h = data.hourly || {};
   const rows = new Map();
   for (const [i, iso] of (h.time || []).entries()) {
@@ -454,12 +463,12 @@ async function fetchWeather() {
 function renderWeather() {
   const { current: c, hourly, loading } = state.weather;
   const status = c ? dayFormat.format(Date.parse(c.time + "+07:00")) + " " + c.time.slice(11,16) + " WIB"
-    : loading ? "Memuat cuaca…" : "Cuaca tidak tersedia";
+    : loading ? "Memuat cuaca..." : "Cuaca tidak tersedia";
   byId("hdrWeather").textContent = c ? "Cuaca · " + status : status;
   byId("bannerWeather").textContent = "Bandara Dhoho Kediri · Open-Meteo · " + status +
     (c || loading ? "" : ". Periksa koneksi dan pilih Muat Ulang.") +
     " · Informasi pelengkap fase konstruksi, tidak divalidasi (Batasan Masalah no. 3).";
-  byId("kCuaca").textContent = c ? wmoText(c.weather_code) : loading ? "Memuat…" : "Tidak tersedia";
+  byId("kCuaca").textContent = c ? wmoText(c.weather_code) : loading ? "Memuat..." : "Tidak tersedia";
   byId("kSuhu").textContent = measurement(c?.temperature_2m, " °C");
   byId("kTerasa").textContent = "terasa " + measurement(c?.apparent_temperature, " °C");
   byId("kLembap").textContent = measurement(c?.relative_humidity_2m, " %");
@@ -468,7 +477,7 @@ function renderWeather() {
   byId("rainInterval").textContent = c?.interval ? c.interval / 60 + " menit terakhir" : "Open-Meteo";
   byId("windChartBox").hidden = byId("windControls").hidden = !hourly.length;
   byId("windMessage").hidden = !!hourly.length;
-  byId("windMessage").textContent = loading ? "Memuat data angin…" : "Data angin per jam belum lengkap.";
+  byId("windMessage").textContent = loading ? "Memuat data angin..." : "Data angin per jam belum lengkap.";
   renderWindChart(hourly);
   renderForecast();
   renderKeputusanCard();
@@ -481,7 +490,7 @@ function renderForecast() {
   byId("forecastControls").hidden = !forecast.length;
   byId("forecastMessage").hidden = !!forecast.length;
   if (!forecast.length) {
-    byId("forecastMessage").textContent = loading ? "Memuat prakiraan…" : "Prakiraan 24 jam belum tersedia. Pilih Muat Ulang untuk mencoba lagi.";
+    byId("forecastMessage").textContent = loading ? "Memuat prakiraan..." : "Prakiraan 24 jam belum tersedia. Pilih Muat Ulang untuk mencoba lagi.";
     return;
   }
 
@@ -489,11 +498,11 @@ function renderForecast() {
   const hours = forecast.slice(start, start + 6);
   byId("forecastPrev").disabled = forecastPage === 0;
   byId("forecastNext").disabled = start + hours.length >= forecast.length;
-  byId("forecastRange").textContent = hours[0].jam + " – " + hours[5].jam + " · " + (forecastPage + 1) + "/4";
+  byId("forecastRange").textContent = hours[0].jam + " - " + hours[5].jam + " · " + (forecastPage + 1) + "/4";
   list.innerHTML = hours.map(p => `
     <li>
       <time datetime="${new Date(p.time).toISOString()}"><b>${escHtml(p.jam)}</b> ${dayFormat.format(p.time)}</time>
-      <div class="forecast-temp"><b>${measurement(p.suhu, " °C")}</b> ${p.cuaca}</div>
+      <div class="forecast-temp"><b>${measurement(p.suhu, " °C")}</b> ${escHtml(p.cuaca)}</div>
       <div>Peluang hujan <b>${measurement(p.peluang, "%")}</b></div>
       <div>Curah hujan <b>${measurement(p.hujan, " mm", 1)}</b></div>
       <div>Angin <b>${measurement(p.angin, " m/s", 2)}</b></div>
@@ -531,37 +540,32 @@ function renderWindChart(points) {
   const yPos = val => pad.top + plotH - (val / yMax) * plotH;
 
   let html = "";
-  // Horizontal gridlines
   for (let v = 0; v <= yMax; v += 2) {
     const y = yPos(v);
     html += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="#EEF1F5" stroke-width="1"/>`;
-    html += `<text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="#64748B">${v}</text>`;
+    html += `<text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="#5B6573">${v}</text>`;
   }
 
-  // JSA 8.0 m/s threshold dashed line
   const yLim = yPos(8.0);
   html += `<line x1="${pad.left}" y1="${yLim}" x2="${W - pad.right}" y2="${yLim}" stroke="#B45309" stroke-width="2" stroke-dasharray="5,5"/>`;
   html += `<text x="${W - pad.right - 4}" y="${yLim - 6}" text-anchor="end" font-size="10.5" font-weight="700" fill="#B45309">Batas SWA 8,0 m/s</text>`;
 
-  // Area fill under wind curve
   const linePts = points.map((p, i) => `${xPos(i).toFixed(1)},${yPos(p.angin).toFixed(1)}`);
   const areaPts = [`${xPos(0).toFixed(1)},${yPos(0).toFixed(1)}`, ...linePts, `${xPos(points.length - 1).toFixed(1)},${yPos(0).toFixed(1)}`].join(" ");
   html += `<polygon points="${areaPts}" fill="rgba(47,109,181,0.09)"/>`;
   html += `<polyline points="${linePts.join(" ")}" fill="none" stroke="#2F6DB5" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>`;
 
-  // X labels + interactive dots
   const labelStep = Math.max(1, Math.ceil((points.length - 1) * 38 / plotW));
   points.forEach((p, i) => {
     const x = xPos(i);
     const y = yPos(p.angin);
     const over = p.angin > 8.0;
     if (i % labelStep === 0) {
-      html += `<text x="${x}" y="${H - 12}" text-anchor="middle" font-size="11" fill="#64748B">${escHtml(p.jam)}</text>`;
+      html += `<text x="${x}" y="${H - 12}" text-anchor="middle" font-size="11" fill="#5B6573">${escHtml(p.jam)}</text>`;
     }
     html += `<circle cx="${x}" cy="${y}" fill="${over ? "#B91C1C" : "#2F6DB5"}" stroke="#FFFFFF" stroke-width="1.5"/>`;
   });
 
-  // Setiap kolom waktu dapat disentuh di sepanjang tinggi grafik.
   const step = plotW / (points.length - 1);
   points.forEach((p, i) => {
     html += `<rect x="${xPos(i) - step / 2}" y="0" width="${step}" height="${H}" fill="transparent"
@@ -583,7 +587,39 @@ window.switchTab = function(tab) {
   window.scrollTo(0, 0);
 };
 
-function renderEmbed() {
+function setEmbedState(kind, url) {
+  const overlay = byId("embedStatus");
+  const spinner = byId("embedSpinner");
+  const textEl = byId("embedStatusText");
+  const actions = byId("embedErrorActions");
+  const fallbackLink = byId("embedFallbackLink");
+
+  clearTimeout(embedLoadTimer);
+  if (kind === "ready" || kind === "none") {
+    overlay.hidden = true;
+    return;
+  }
+  if (url) fallbackLink.href = url;
+  overlay.hidden = false;
+  if (kind === "loading") {
+    spinner.hidden = false;
+    actions.hidden = true;
+    textEl.textContent = "Memuat Dashboard Power BI...";
+    embedLoadTimer = setTimeout(() => {
+      setEmbedState("timeout", url);
+    }, 14000);
+  } else if (kind === "offline") {
+    spinner.hidden = true;
+    actions.hidden = false;
+    textEl.textContent = "Koneksi internet terputus. Periksa jaringan lalu muat ulang dashboard.";
+  } else {
+    spinner.hidden = true;
+    actions.hidden = false;
+    textEl.textContent = "Dashboard Power BI membutuhkan waktu lebih lama. Muat ulang atau buka di tab baru.";
+  }
+}
+
+function renderEmbed(forceReload = false) {
   const mode = document.body.dataset.mode;
   const url = getPbiUrl(mode) || getPbiUrl("desktop");
   const frame = document.getElementById("pbiFrame");
@@ -592,9 +628,17 @@ function renderEmbed() {
   if (url && isValidHttpsUrl(url)) {
     byId("openReport").href = url;
     frame.style.display = "block";
-    if (frame.src !== url) frame.src = url;
     box.style.display = "none";
+    if (!navigator.onLine) {
+      setEmbedState("offline", url);
+      return;
+    }
+    if (forceReload || frame.src !== url) {
+      setEmbedState("loading", url);
+      frame.src = url;
+    }
   } else {
+    setEmbedState("none");
     frame.style.display = "none";
     box.style.display = "block";
   }
@@ -608,8 +652,8 @@ window.applyQuickPbiUrl = function() {
   }
   const key = document.body.dataset.mode === "mobile" ? "bim8d_pbi_mobile_url" : "bim8d_pbi_url";
   localStorage.setItem(key, val);
-  renderEmbed();
-  showToast("Dashboard Power BI berhasil dimuat!", "ok");
+  renderEmbed(true);
+  showToast("Dashboard Power BI berhasil dimuat.", "ok");
 };
 
 // ==================== AUTH / PASSWORD HSE ====================
@@ -622,23 +666,23 @@ function applyAuthUI() {
 
   if (state.isUnlocked) {
     btnAuth.className = "auth-btn unlocked";
-    btnAuth.textContent = "🔓 Mode Edit HSE Aktif";
+    btnAuth.innerHTML = `${ICONS.unlock}<span>Mode Edit HSE Aktif</span>`;
     btnLogout.style.display = "inline-block";
     selKep.disabled = false;
-    lockTag.textContent = "🔓";
+    lockTag.innerHTML = ICONS.unlock;
   } else {
     btnAuth.className = "auth-btn";
-    btnAuth.textContent = "🔒 Mode Edit HSE";
+    btnAuth.innerHTML = `${ICONS.lock}<span>Mode Edit HSE</span>`;
     btnLogout.style.display = "none";
     selKep.disabled = true;
-    lockTag.textContent = "🔒";
+    lockTag.innerHTML = ICONS.lock;
   }
 
   ["badgeLalu", "badgeArea", "badgeCatatan"].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     el.className = "mode-badge " + (state.isUnlocked ? "editable" : "readonly");
-    el.textContent = state.isUnlocked ? "🔓 Mode Edit HSE" : "Hanya Lihat";
+    el.innerHTML = state.isUnlocked ? `${ICONS.unlock}<span>Mode Edit HSE</span>` : "Hanya Lihat";
   });
 
   renderLapangan();
@@ -647,7 +691,7 @@ function applyAuthUI() {
 window.openLoginModal = function() {
   if (state.isUnlocked) {
     switchTab("lapangan");
-    showToast("Mode Edit HSE sudah aktif — Anda dapat langsung mengubah data.", "ok");
+    showToast("Mode Edit HSE sudah aktif. Anda dapat langsung mengubah data.", "ok");
     return;
   }
   const gasUrl = getGasUrl();
@@ -660,6 +704,7 @@ window.openLoginModal = function() {
   document.getElementById("loginErr").textContent = "";
   document.getElementById("inputPassword").value = "";
   byId("inputPassword").type = "password";
+  if (byId("btnTogglePass")) byId("btnTogglePass").textContent = "Lihat";
   byId("modalLogin").showModal();
 };
 
@@ -669,7 +714,9 @@ window.closeLoginModal = function() {
 
 window.togglePassVis = function() {
   const inp = document.getElementById("inputPassword");
-  inp.type = inp.type === "password" ? "text" : "password";
+  const showing = inp.type === "password";
+  inp.type = showing ? "text" : "password";
+  if (byId("btnTogglePass")) byId("btnTogglePass").textContent = showing ? "Sembunyikan" : "Lihat";
 };
 
 window.submitLogin = async function(evt) {
@@ -686,7 +733,6 @@ window.submitLogin = async function(evt) {
   try {
     const gasUrl = getGasUrl();
     if (gasUrl && isValidHttpsUrl(gasUrl)) {
-      // Server-side verification via Google Apps Script
       const res = await fetch(gasUrl, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -704,7 +750,6 @@ window.submitLogin = async function(evt) {
       state.cloudSynced = true;
       saveLocalState();
     } else {
-      // Local demo SHA-256 verification
       const expected = (CFG.LOCAL_PASSWORD_SHA256 || "471c1404d6d1d2478aa3132ea69ff5a7ceacdac771627a7091d62cb64a4c03fd").toLowerCase();
       if (sha256Hex(pass) !== expected) {
         errEl.textContent = "Password HSE salah. (Default mode lokal: HSE2026)";
@@ -720,9 +765,9 @@ window.submitLogin = async function(evt) {
     applyAuthUI();
     updateSyncBadge();
     switchTab("lapangan");
-    showToast("Login berhasil — Mode Edit HSE aktif!", "ok");
+    showToast("Login berhasil. Mode Edit HSE aktif.", "ok");
   } catch {
-    errEl.textContent = "Tidak dapat menghubungi server Apps Script. Periksa URL / koneksi internet.";
+    errEl.textContent = "Tidak dapat menghubungi server Apps Script. Periksa URL dan koneksi internet.";
   } finally {
     btn.disabled = false;
     btn.textContent = "Buka Mode Edit";
@@ -742,7 +787,7 @@ window.logoutHSE = function(silent = false) {
 function renderJobSlicer() {
   const items = [{ kode: "ALL", nama: "Pilih semua" }, ...JOBS];
   document.getElementById("jobSlicer").innerHTML = items.map(it =>
-    `<button class="slicer-tile ${state.activeJob === it.kode ? "active" : ""}" onclick="selectJob('${it.kode}')">${escHtml(it.nama)}</button>`
+    `<button type="button" class="slicer-tile ${state.activeJob === it.kode ? "active" : ""}" aria-pressed="${state.activeJob === it.kode}" onclick="selectJob('${it.kode}')">${escHtml(it.nama)}</button>`
   ).join("");
 
   const optsHtml = JOBS.map(j => `<option value="${j.kode}">${escHtml(j.nama)} (${j.kode})</option>`).join("");
@@ -765,8 +810,8 @@ function renderLapangan() {
   const isAll = state.activeJob === "ALL";
   const jobObj = JOBS.find(j => j.kode === state.activeJob);
   const subHint = state.isUnlocked
-    ? "Mode Edit HSE aktif — ubah status, edit teks, atau tambah item baru."
-    : "Tampilan publik (hanya lihat) — klik 🔒 Mode Edit HSE untuk mengubah.";
+    ? "Mode Edit HSE aktif: ubah status, edit teks, atau tambah item baru."
+    : "Tampilan publik (hanya lihat). Klik Mode Edit HSE untuk mengubah.";
 
   document.getElementById("subLalu").textContent = isAll
     ? `Seluruh 5 dokumen JSA · ${subHint}`
@@ -778,26 +823,25 @@ function renderLapangan() {
   const selKep = document.getElementById("keputusanSelect");
   selKep.value = state.keputusan[state.activeJob] || "Otomatis";
 
-  // Kondisi Lalu Lintas & Area Kerja
   const optsLalu = ["Lancar", "Terkendali", "Padat", "Macet", "Ya", "Tidak"];
   const optsArea = ["Ya", "Aman", "Perlu dicek", "Tidak", "Tidak aman"];
 
   const renderKondisiTable = (kel, opts) => {
     const rows = state.kondisi.filter(r => r.kel === kel && (isAll || r.kode === state.activeJob));
     if (!rows.length) {
-      return `<tr><td colspan="${state.isUnlocked ? 3 : 2}" style="color:#64748B;text-align:center;padding:12px;">Belum ada item kondisi.</td></tr>`;
+      return `<tr><td colspan="${state.isUnlocked ? 3 : 2}" style="color:#5B6573;text-align:center;padding:12px;">Belum ada item kondisi untuk filter ini.</td></tr>`;
     }
     return rows.map(r => {
       const chip = isAll ? `<span class="job-chip">${escHtml(r.kode)}</span>` : "";
       const statusCell = state.isUnlocked
-        ? `<select class="status-sel ${statusClass(r.status)}" onchange="updateKondisiStatus('${escHtml(r.id)}', this.value)">
+        ? `<select class="status-sel ${statusClass(r.status)}" aria-label="Status ${escHtml(r.item)}" onchange="updateKondisiStatus('${escHtml(r.id)}', this.value)">
              ${opts.map(o => `<option value="${escHtml(o)}" ${o === r.status ? "selected" : ""}>${escHtml(o)}</option>`).join("")}
            </select>`
         : `<span class="status-pill ${statusClass(r.status)}">${escHtml(r.status)}</span>`;
       const actionCell = state.isUnlocked
         ? `<td class="hse-only-cell" style="white-space:nowrap;">
-             <button class="btn-edit-sm" onclick="editKondisiText('${escHtml(r.id)}')" title="Ubah teks">Edit</button>
-             <button class="btn-danger-sm" onclick="deleteKondisi('${escHtml(r.id)}')" title="Hapus">×</button>
+             <button type="button" class="btn-edit-sm" onclick="editKondisiText('${escHtml(r.id)}')" title="Ubah teks">Edit</button>
+             <button type="button" class="btn-danger-sm" onclick="deleteKondisi('${escHtml(r.id)}')" title="Hapus" aria-label="Hapus item">×</button>
            </td>`
         : "";
       return `<tr><td>${chip}${escHtml(r.item)}</td><td>${statusCell}</td>${actionCell}</tr>`;
@@ -807,7 +851,6 @@ function renderLapangan() {
   document.getElementById("tbodyLalu").innerHTML = renderKondisiTable("Lalu lintas", optsLalu);
   document.getElementById("tbodyArea").innerHTML = renderKondisiTable("Area kerja", optsArea);
 
-  // Catatan Lapangan
   const fallbackTgl = todayIso();
   const catRows = state.catatan
     .filter(c => isAll || c.kode === state.activeJob)
@@ -824,8 +867,8 @@ function renderLapangan() {
         const tglShow = formatDateId(c.tanggal || fallbackTgl);
         const actCell = state.isUnlocked
           ? `<td class="hse-only-cell" style="white-space:nowrap;">
-               <button class="btn-edit-sm" onclick="editCatatanItem('${escHtml(c.id)}')" title="Edit catatan">Edit</button>
-               <button class="btn-danger-sm" onclick="deleteCatatan('${escHtml(c.id)}')" title="Hapus">×</button>
+               <button type="button" class="btn-edit-sm" onclick="editCatatanItem('${escHtml(c.id)}')" title="Edit catatan">Edit</button>
+               <button type="button" class="btn-danger-sm" onclick="deleteCatatan('${escHtml(c.id)}')" title="Hapus" aria-label="Hapus catatan">×</button>
              </td>`
           : "";
         return `<tr>
@@ -837,7 +880,7 @@ function renderLapangan() {
           ${actCell}
         </tr>`;
       }).join("")
-    : `<tr><td colspan="${state.isUnlocked ? 6 : 5}" style="color:#64748B;text-align:center;padding:12px;">Belum ada catatan lapangan.</td></tr>`;
+    : `<tr><td colspan="${state.isUnlocked ? 6 : 5}" style="color:#5B6573;text-align:center;padding:12px;">Belum ada catatan lapangan untuk filter ini.</td></tr>`;
 
   renderKeputusanCard();
 }
@@ -1110,7 +1153,7 @@ window.saveSettings = async function() {
   reportPreview = { desktop: pbi, mobile: mobilePbi };
   localStorage.setItem("bim8d_gas_url", gas);
   closeSettingsModal();
-  renderEmbed();
+  renderEmbed(true);
   if (gas) {
     await fetchCloudData(false);
   } else {
@@ -1127,7 +1170,7 @@ window.copyConfigSnippet = async function() {
   const snippet = `window.BIM8D_CONFIG = ${JSON.stringify(config, null, 2)};`;
   try {
     await navigator.clipboard.writeText(snippet);
-    showToast("Kode config.js tersalin! Tempel ke file config.js sebelum upload.", "ok");
+    showToast("Kode config.js tersalin. Tempel ke file config.js sebelum upload.", "ok");
   } catch {
     prompt("Salin kode config.js ini:", snippet);
   }
@@ -1144,6 +1187,11 @@ window.refreshAllData = async function() {
   const catTglEl = document.getElementById("newCatTanggal");
   if (catTglEl) catTglEl.value = todayIso();
 
+  byId("pbiFrame").addEventListener("load", () => {
+    setEmbedState("ready");
+  });
+  byId("embedRetryBtn").onclick = () => renderEmbed(true);
+
   loadLocalState();
   const savedMode = localStorage.getItem("bim8d_display_mode");
   modePicker.value = ["mobile", "desktop"].includes(savedMode) ? savedMode : "auto";
@@ -1157,7 +1205,7 @@ window.refreshAllData = async function() {
   byId("reportHelp").onclick = () => byId("modalReport").showModal();
   byId("reloadReport").onclick = () => {
     byId("modalReport").close();
-    byId("pbiFrame").src = byId("openReport").href;
+    renderEmbed(true);
   };
   byId("openReport").onclick = () => byId("modalReport").close();
   document.querySelectorAll("dialog").forEach(dialog => {
@@ -1182,15 +1230,18 @@ window.refreshAllData = async function() {
     state.cloudSynced = false;
     updateSyncBadge();
     fetchWeather();
+    if (state.activeTab === "dashboard") setEmbedState("offline", byId("openReport").href);
   });
-  window.addEventListener("online", refreshAllData);
+  window.addEventListener("online", () => {
+    refreshAllData();
+    if (state.activeTab === "dashboard") renderEmbed(true);
+  });
   document.addEventListener("visibilitychange", () => {
     const quarter = HOUR / 4;
     const outdated = Math.floor((state.weather.fetched || 0) / quarter) !== Math.floor(Date.now() / quarter);
     if (!document.hidden && !state.weather.loading && outdated) fetchWeather();
   });
 
-  // Restore active tab session if already logged in during current browser tab
   if (sessionStorage.getItem("bim8d_hse_unlocked") === "1" && sessionStorage.getItem("bim8d_hse_pass")) {
     state.isUnlocked = true;
     state.sessionPassword = sessionStorage.getItem("bim8d_hse_pass");
@@ -1203,7 +1254,7 @@ window.refreshAllData = async function() {
     const width = entry.contentRect.width;
     if (width && width !== chartWidth) {
       chartWidth = width;
-      renderWindChart(state.weather.hourly);
+      requestAnimationFrame(() => renderWindChart(state.weather.hourly));
     }
   }).observe(document.getElementById("windChartBox"));
 

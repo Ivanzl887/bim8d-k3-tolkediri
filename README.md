@@ -10,7 +10,7 @@ Portal website interaktif Sistem Informasi Keselamatan dan Kesehatan Kerja (K3) 
 
 Di **Info Lapangan**, gunakan tombol sebelumnya dan berikutnya pada **Prakiraan cuaca 24 jam ke depan**. Setiap halaman memuat enam jam, mulai dari jam penuh berikutnya menurut WIB. Setiap jam menampilkan tanggal, suhu, kondisi cuaca, peluang hujan, curah hujan dan kecepatan angin. Sumber data adalah [Open-Meteo](https://open-meteo.com/en/docs) untuk koordinat proyek di sekitar Bandara Dhoho Kediri.
 
-Portal meminta pembaruan setiap 15 menit saat halaman aktif. Pilih **Muat Ulang** untuk meminta pembaruan secara manual. Tanda “—” berarti nilai tidak tersedia. Grafik angin tetap menampilkan jam kerja hari ini, pukul 06.00 sampai 18.00 WIB. Gunakan tombol di bawah grafik untuk membaca satu jam secara tepat.
+Portal meminta pembaruan setiap 15 menit saat halaman aktif. Pilih **Muat Ulang** untuk meminta pembaruan secara manual. Tanda "-" berarti nilai tidak tersedia. Grafik angin tetap menampilkan jam kerja hari ini, pukul 06.00 sampai 18.00 WIB. Gunakan tombol di bawah grafik untuk membaca satu jam secara tepat.
 
 Prakiraan 24 jam hanya untuk informasi. Perhitungan otomatis menggunakan kondisi saat ini dan checklist. Saat cuaca gagal dimuat, tidak lengkap atau berumur 30 menit atau lebih, portal tidak memberikan persetujuan otomatis. Pilihan manual pengawas HSE ditandai terpisah.
 
@@ -18,8 +18,8 @@ Prakiraan 24 jam hanya untuk informasi. Perhitungan otomatis menggunakan kondisi
 
 Di menu **Mode**, pilih **Otomatis**, **Mobile**, atau **Desktop**. Browser mengingat pilihan ini. Kembali ke **Otomatis** agar laporan mengikuti ukuran layar.
 
-- **Otomatis** membuka laporan mobile hingga lebar 820 piksel, juga pada ponsel layar sentuh mendatar hingga 960 × 500 piksel. Layar lain memakai laporan desktop.
-- **Mobile** memakai laporan potret dari `POWERBI_MOBILE_EMBED_URL`. Geser di dalam laporan untuk membaca bagian bawah. Di ponsel, buka **Info Lapangan** untuk mengakses **Mode Edit HSE**.
+- **Otomatis** membuka laporan mobile potret pada layar hingga lebar 600 piksel (ponsel potret). Pada tablet, ponsel mendatar (lebar di atas 600 piksel), dan laptop, laporan memakai versi desktop 16:9 agar grafik dan model 3D lebih lega.
+- **Mobile** memakai laporan potret dari `POWERBI_MOBILE_EMBED_URL` dengan lebar terbatasi hingga 430 piksel agar tidak mengalami pembesaran berlebih. Geser di dalam laporan untuk membaca bagian bawah. Di ponsel, buka **Info Lapangan** untuk mengakses **Mode Edit HSE**.
 - **Desktop** memakai laporan dari `POWERBI_EMBED_URL`. Pada layar kecil, putar ponsel ke posisi mendatar agar grafik lebih besar.
 
 Kedua URL berada di `config.js`. Pergantian laporan memuat ulang Power BI sehingga pilihan filter di laporan sebelumnya bisa hilang.

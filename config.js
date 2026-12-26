@@ -5,8 +5,8 @@
  */
 window.BIM8D_CONFIG = {
   // 1. Tautan "Publish to web" untuk desktop dan mobile
-  POWERBI_EMBED_URL: "https://app.powerbi.com/view?r=eyJrIjoiNTcyMDk5OGMtYjE4OC00NzE1LTk0ZjgtNjM4ZGMxYmFlOTFmIiwidCI6IjA2NWRlODU2LTE3NzAtNGZiZS05N2U0LTdjZTA1MTMxYThhNSIsImMiOjEwfQ%3D%3D",
-  POWERBI_MOBILE_EMBED_URL: "https://app.powerbi.com/view?r=eyJrIjoiMTA1YmM0ZTgtODQ1Mi00NmUyLTk5ZjEtNDE5OWU3NWViZDFhIiwidCI6IjA2NWRlODU2LTE3NzAtNGZiZS05N2U0LTdjZTA1MTMxYThhNSIsImMiOjEwfQ%3D%3D",
+  POWERBI_EMBED_URL: "https://app.powerbi.com/view?r=eyJrIjoiYmRiMjk1ZDMtMzI2YS00ZjM5LTk1NGUtNTc4NGIxMWM0ZjUwIiwidCI6IjA2NWRlODU2LTE3NzAtNGZiZS05N2U0LTdjZTA1MTMxYThhNSIsImMiOjEwfQ%3D%3D",
+  POWERBI_MOBILE_EMBED_URL: "https://app.powerbi.com/view?r=eyJrIjoiMDNjOWJmOGUtMGQyMy00NTMzLWFmOGItY2M4ZTNlMmVlZGJlIiwidCI6IjA2NWRlODU2LTE3NzAtNGZiZS05N2U0LTdjZTA1MTMxYThhNSIsImMiOjEwfQ%3D%3D",
 
   // 2. URL Web App Google Apps Script (Backend Google Sheets ber-password HSE)
   APPS_SCRIPT_URL: "https://script.google.com/macros/s/AKfycbz0v97e740y7ufGIvdMDzf7g-e-n4v9TUaTWSBZxvX9erZawbw4GOgvtOCrdexI5HmZ/exec",
