@@ -72,6 +72,26 @@ const DEFAULT_CATATAN = [
   { id:"C-15", kode:"SL",   jam:"10:30", pelapor:"HSE & Supervisor",         catatan:"Verifikasi metode pengecoran, grooving, curing compound & barikade tepi jembatan" }
 ];
 
+const GUIDE_TOC = [
+  { page: 1,  bab: "Sampul",     judul: "Ringkasan Portal v25b & Akses Cepat" },
+  { page: 2,  bab: "Daftar Isi", judul: "Peta Modul & Jalur Cepat Peran Pengguna" },
+  { page: 3,  bab: "Bab 1",      judul: "Arsitektur Integrasi BIM 8D & Cakupan 5 JSA" },
+  { page: 4,  bab: "Bab 2.1",    judul: "Antarmuka Portal Desktop & Hak Akses" },
+  { page: 5,  bab: "Bab 2.2",    judul: "Mode Tampilan Mobile, Desktop & Bantuan (?)" },
+  { page: 6,  bab: "Bab 3.1",    judul: "Halaman 1: Ringkasan K3 & Kontrol 3D Viewer" },
+  { page: 7,  bab: "Bab 3.2",    judul: "Halaman 2: Model 8D (Cross-Filter per Elemen & JSA)" },
+  { page: 8,  bab: "Bab 3.3",    judul: "Halaman 3: Simulasi 4D (Progres M1-M12 & Risiko TBM)" },
+  { page: 9,  bab: "Bab 3.4",    judul: "Halaman 4: Validasi Kesesuaian 3 Tahap (100%)" },
+  { page: 10, bab: "Bab 4.1",    judul: "Cuaca Aktual, Prakiraan 24 Jam & Ambang SWA 8,0 m/s" },
+  { page: 11, bab: "Bab 4.2",    judul: "Filter Pekerjaan, 35 Checklist, Catatan & Offline" },
+  { page: 12, bab: "Bab 5.1",    judul: "Login Mode Edit HSE & Verifikasi Keamanan Server" },
+  { page: 13, bab: "Bab 5.2",    judul: "Edit Checklist, Catatan Harian & Ekspor CSV" },
+  { page: 14, bab: "Bab 6",      judul: "Administrator: 3 Tautan config.js, Sheets & Password" },
+  { page: 15, bab: "Bab 7.1",    judul: "Troubleshooting (9 Kendala) & Skenario Demo 5 Menit" },
+  { page: 16, bab: "Bab 7.2",    judul: "SOP Harian HSE, Kuis Pemahaman & Checklist PDF" },
+  { page: 17, bab: "Bab 7.3",    judul: "Kunci Jawaban Kuis, Glosarium & QR Akses Cepat" }
+];
+
 // Ikon SVG fungsional (status kunci & sinkronisasi) agar konsisten lintas perangkat mobile
 const ICONS = {
   lock: `<svg class="ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>`,
@@ -131,6 +151,34 @@ function isValidHttpsUrl(u) {
   } catch {
     return false;
   }
+}
+
+function isSafeResourceUrl(u) {
+  const raw = String(u || "").trim();
+  if (!raw) return false;
+  if (/^https:\/\//i.test(raw)) return isValidHttpsUrl(raw);
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw) || raw.startsWith("//") || raw.includes("..")) {
+    return false;
+  }
+  try {
+    const resolved = new URL(raw, window.location.href);
+    return ["https:", "http:", "file:"].includes(resolved.protocol);
+  } catch {
+    return false;
+  }
+}
+
+function getGuidePdfUrl() {
+  const url = String(CFG.GUIDE_PDF_URL || "").trim();
+  return isSafeResourceUrl(url) ? url : "";
+}
+
+function getGuidePdfFilename(url) {
+  const configured = String(CFG.GUIDE_PDF_FILENAME || "").trim();
+  if (configured) return configured;
+  const clean = String(url || "").split("?")[0].split("#")[0];
+  const last = clean.split("/").pop();
+  return last && last.toLowerCase().endsWith(".pdf") ? last : "Panduan_Website_BIM8D_K3.pdf";
 }
 
 function escHtml(s) {
@@ -672,7 +720,7 @@ function applyAuthUI() {
     lockTag.innerHTML = ICONS.unlock;
   } else {
     btnAuth.className = "auth-btn";
-    btnAuth.innerHTML = `${ICONS.lock}<span>Mode Edit HSE</span>`;
+    btnAuth.innerHTML = `${ICONS.lock}<span><span class="auth-prefix">Mode </span>Edit HSE</span>`;
     btnLogout.style.display = "none";
     selKep.disabled = true;
     lockTag.innerHTML = ICONS.lock;
@@ -1180,6 +1228,191 @@ window.refreshAllData = async function() {
   await Promise.all([fetchWeather(), fetchCloudData(false)]);
 };
 
+// ==================== MODAL PANDUAN PENGGUNAAN WEBSITE ====================
+const guideDesktopScreen = matchMedia("(min-width: 901px)");
+let guideState = { page: 1, loadedTarget: "", previewReady: false };
+let guideLoadTimer = null;
+
+function setGuidePreviewStatus(kind, url, page) {
+  const overlay = byId("guidePreviewStatus");
+  const spinner = byId("guideSpinner");
+  const textEl = byId("guideStatusText");
+  const actions = byId("guideErrorActions");
+  const openBtn = byId("guideStatusOpenBtn");
+
+  clearTimeout(guideLoadTimer);
+  if (kind === "ready" || kind === "none") {
+    overlay.hidden = true;
+    return;
+  }
+  if (url) openBtn.href = `${url}#page=${page || 1}`;
+  overlay.hidden = false;
+  if (kind === "loading") {
+    spinner.hidden = false;
+    actions.hidden = true;
+    textEl.textContent = guideState.previewReady
+      ? `Membuka halaman ${page || 1} di pratinjau...`
+      : "Memuat pratinjau PDF (5,0 MB)...";
+    guideLoadTimer = setTimeout(() => {
+      setGuidePreviewStatus("timeout", url, page);
+    }, 12000);
+  } else if (kind === "offline") {
+    spinner.hidden = true;
+    actions.hidden = false;
+    textEl.textContent = "Koneksi terputus saat memuat pratinjau PDF. Periksa jaringan lalu coba lagi, atau buka langsung.";
+  } else {
+    spinner.hidden = true;
+    actions.hidden = false;
+    textEl.textContent = "Pratinjau PDF tidak muncul atau membutuhkan waktu lebih lama. Coba muat ulang atau buka PDF di tab baru.";
+  }
+}
+
+function updateGuideTocHint() {
+  const hint = byId("guideTocHint");
+  if (!hint) return;
+  hint.textContent = guideDesktopScreen.matches
+    ? "Pilih bab untuk berpindah halaman pada pratinjau PDF."
+    : "Ketuk bab untuk membuka PDF di tab baru pada halaman tersebut.";
+}
+
+function updateGuideActiveToc(page) {
+  const item = GUIDE_TOC.find(entry => entry.page === page) || GUIDE_TOC[0];
+  const labelEl = byId("guidePreviewLabel");
+  if (labelEl && item) {
+    labelEl.textContent = `Hal. ${item.page} · ${item.bab}: ${item.judul}`;
+  }
+  const links = document.querySelectorAll("#guideTocList .guide-toc-item");
+  links.forEach(link => {
+    const isCurrent = Number(link.dataset.page) === page && guideDesktopScreen.matches;
+    if (isCurrent) {
+      link.setAttribute("aria-current", "page");
+    } else {
+      link.removeAttribute("aria-current");
+    }
+  });
+}
+
+function renderGuideToc(url) {
+  const list = byId("guideTocList");
+  if (!list) return;
+  list.innerHTML = GUIDE_TOC.map(item => `
+    <li>
+      <a class="guide-toc-item" data-page="${item.page}" href="${escHtml(url)}#page=${item.page}" target="_blank" rel="noopener noreferrer">
+        <span class="guide-page-tag">Hal. ${item.page}</span>
+        <span class="guide-toc-text">
+          <span class="guide-toc-bab">${escHtml(item.bab)}</span>
+          <span class="guide-toc-title">${escHtml(item.judul)}</span>
+        </span>
+      </a>
+    </li>`).join("");
+
+  list.querySelectorAll(".guide-toc-item").forEach(link => {
+    link.addEventListener("click", event => {
+      if (!guideDesktopScreen.matches || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+      }
+      event.preventDefault();
+      const targetPage = Number(link.dataset.page) || 1;
+      loadGuidePreview(targetPage, true);
+    });
+  });
+  updateGuideActiveToc(guideState.page);
+}
+
+function loadGuidePreview(page = 1, forceReload = false) {
+  const url = getGuidePdfUrl();
+  if (!url || !guideDesktopScreen.matches) return;
+
+  guideState.page = page;
+  updateGuideActiveToc(page);
+
+  const target = `${url}#page=${page}&view=FitH&navpanes=0`;
+  if (!forceReload && guideState.previewReady && guideState.loadedTarget === target) {
+    setGuidePreviewStatus("ready", url, page);
+    return;
+  }
+
+  if (!navigator.onLine && !guideState.previewReady) {
+    setGuidePreviewStatus("offline", url, page);
+    return;
+  }
+
+  guideState.loadedTarget = target;
+  setGuidePreviewStatus("loading", url, page);
+
+  const wrap = byId("guideFrameWrap");
+  const prev = byId("guidePdfFrame");
+  const frame = document.createElement("iframe");
+  frame.id = "guidePdfFrame";
+  frame.className = "guide-pdf-frame";
+  frame.title = "Pratinjau PDF Panduan Penggunaan Website BIM 8D K3";
+  frame.width = 800;
+  frame.height = 600;
+  frame.addEventListener("load", () => {
+    guideState.previewReady = true;
+    setGuidePreviewStatus("ready", url, page);
+  });
+  frame.addEventListener("error", () => {
+    setGuidePreviewStatus("error", url, page);
+  });
+  if (prev) {
+    prev.replaceWith(frame);
+  } else {
+    wrap.appendChild(frame);
+  }
+  frame.src = target;
+}
+
+window.openGuideModal = function(initialPage) {
+  const url = getGuidePdfUrl();
+  const dlBtn = byId("guideDownloadBtn");
+  const openBtn = byId("guideOpenTabBtn");
+  const actionsWrap = byId("guideActions");
+  const emptyEl = byId("guideEmptyState");
+  const bodyEl = byId("guideBody");
+
+  if (!url) {
+    actionsWrap.hidden = true;
+    bodyEl.hidden = true;
+    emptyEl.hidden = false;
+    dlBtn.removeAttribute("href");
+    openBtn.removeAttribute("href");
+    byId("modalGuide").showModal();
+    return;
+  }
+
+  actionsWrap.hidden = false;
+  bodyEl.hidden = false;
+  emptyEl.hidden = true;
+
+  const filename = getGuidePdfFilename(url);
+  dlBtn.href = url;
+  dlBtn.download = filename;
+  openBtn.href = url;
+  byId("guideStatusOpenBtn").href = url;
+
+  if (Number.isInteger(initialPage) && initialPage >= 1 && initialPage <= GUIDE_TOC.length) {
+    guideState.page = initialPage;
+  }
+
+  updateGuideTocHint();
+  renderGuideToc(url);
+
+  const dialog = byId("modalGuide");
+  if (!dialog.open) {
+    dialog.showModal();
+    byId("guideCloseBtn").focus({ preventScroll: true });
+  }
+  if (guideDesktopScreen.matches) {
+    loadGuidePreview(guideState.page, false);
+  }
+};
+
+window.closeGuideModal = function() {
+  clearTimeout(guideLoadTimer);
+  byId("modalGuide").close();
+};
+
 // ==================== INIT ====================
 (async function init() {
   if (CFG.PROJECT_TITLE) document.getElementById("hdrTitle").textContent = CFG.PROJECT_TITLE;
@@ -1208,10 +1441,29 @@ window.refreshAllData = async function() {
     renderEmbed(true);
   };
   byId("openReport").onclick = () => byId("modalReport").close();
+  byId("openGuideFromReport").onclick = () => {
+    byId("modalReport").close();
+    openGuideModal();
+  };
+  byId("guideReloadPreviewBtn").onclick = () => loadGuidePreview(guideState.page, true);
+  byId("guideRetryBtn").onclick = () => loadGuidePreview(guideState.page, true);
+  byId("modalGuide").addEventListener("close", () => clearTimeout(guideLoadTimer));
+  guideDesktopScreen.addEventListener("change", () => {
+    updateGuideTocHint();
+    updateGuideActiveToc(guideState.page);
+    if (byId("modalGuide").open && guideDesktopScreen.matches) {
+      loadGuidePreview(guideState.page, false);
+    }
+  });
   document.querySelectorAll("dialog").forEach(dialog => {
+    dialog.addEventListener("click", event => {
+      if (event.target === dialog) dialog.close();
+    });
     dialog.addEventListener("keydown", event => {
       if (event.key !== "Tab") return;
-      const controls = dialog.querySelectorAll("button:enabled, input:enabled, a[href]");
+      const controls = [...dialog.querySelectorAll("button:enabled, input:enabled, select:enabled, a[href]")]
+        .filter(el => el.offsetParent !== null && !el.closest("[hidden]"));
+      if (!controls.length) return;
       const first = controls[0], last = controls[controls.length - 1];
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();

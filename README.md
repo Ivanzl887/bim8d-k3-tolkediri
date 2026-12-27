@@ -24,7 +24,17 @@ Di menu **Mode**, pilih **Otomatis**, **Mobile**, atau **Desktop**. Browser meng
 
 Kedua URL berada di `config.js`. Pergantian laporan memuat ulang Power BI sehingga pilihan filter di laporan sebelumnya bisa hilang.
 
-Jika laporan tidak terbuka, pilih tombol **?** di samping menu mode untuk memuat ulang Power BI atau membuka laporan aktif di tab baru.
+Jika laporan tidak terbuka, pilih tombol **?** di samping menu mode untuk memuat ulang Power BI, membuka laporan aktif di tab baru, atau membuka **Panduan Penggunaan Website**.
+
+## Panduan penggunaan website
+
+Pilih tombol **Panduan** di bilah atas (atau tombol **?** pada tampilan Dashboard ponsel) untuk membuka dialog **Panduan Penggunaan Website** (`Modul_Panduan_Interaktif_Website_BIM8D_K3_v25b.pdf`, 17 halaman):
+
+- **Unduh PDF** menyimpan salinan modul panduan langsung ke perangkat.
+- **Buka di Tab Baru** membuka PDF di pembaca bawaan browser (disarankan untuk ponsel dan tablet).
+- **Daftar Isi 17 Halaman** dan **Pratinjau PDF** pada layar desktop (`> 900px`) memungkinkan perpindahan langsung antarbab tanpa meninggalkan portal.
+
+Lokasi berkas panduan diatur melalui `GUIDE_PDF_URL` dan `GUIDE_PDF_FILENAME` di `config.js`.
 
 ## Akses Website
 https://ivanzl887.github.io/bim8d-k3-tolkediri/

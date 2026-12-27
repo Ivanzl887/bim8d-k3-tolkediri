@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sistem Informasi K3 · BIM 8D: Tol Kediri–Tulungagung Seksi 2</title>
-  <link rel="stylesheet" href="styles.css?v=25b" />
+  <link rel="stylesheet" href="styles.css?v=25c" />
 </head>
 <body>
   <header class="topbar">
@@ -33,14 +33,18 @@
         <option value="mobile">Mobile</option>
         <option value="desktop">Desktop</option>
       </select>
-      <button id="reportHelp" type="button" title="Bantuan Power BI" aria-label="Bantuan Power BI" aria-haspopup="dialog">?</button>
+      <button id="reportHelp" type="button" title="Bantuan Power BI &amp; Panduan Website" aria-label="Bantuan Power BI dan Panduan Website" aria-haspopup="dialog">?</button>
     </div>
 
     <div class="topbar-right">
       <span class="weather-chip" id="hdrWeather">Memuat cuaca API...</span>
+      <button type="button" class="guide-btn" id="btnGuide" aria-haspopup="dialog" aria-controls="modalGuide" onclick="openGuideModal()">
+        <svg class="ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2.5h6.5L13 6v7.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z"/><path d="M9.5 2.5V6H13"/><path d="M5 9h6"/><path d="M5 11.5h4"/></svg>
+        <span>Panduan</span>
+      </button>
       <button type="button" class="auth-btn" id="btnAuth" onclick="openLoginModal()">
         <svg class="ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
-        <span>Mode Edit HSE</span>
+        <span><span class="auth-prefix">Mode </span>Edit HSE</span>
       </button>
       <button type="button" class="btn-lock" id="btnLogout" style="display:none;" onclick="logoutHSE()">
         Kunci
@@ -327,6 +331,88 @@
         <button type="button" class="btn btn-ghost" id="reloadReport">Muat ulang laporan</button>
         <a class="btn btn-navy" id="openReport" target="_blank" rel="noopener noreferrer">Buka di tab baru</a>
       </div>
+      <div class="modal-divider" role="separator"></div>
+      <div class="report-guide-row">
+        <div>
+          <p class="report-guide-title">Panduan Penggunaan Website</p>
+          <p class="report-guide-sub">Modul interaktif 17 halaman (PDF · 5,0 MB) untuk Dashboard BIM 8D, Info Lapangan Live, dan Mode Edit HSE.</p>
+        </div>
+        <button type="button" class="btn btn-ghost" id="openGuideFromReport">Buka Panduan</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="modal-backdrop" id="modalGuide" aria-labelledby="guideTitle" aria-describedby="guideMeta">
+    <div class="modal-card guide-modal">
+      <div class="modal-head guide-head">
+        <div>
+          <h2 id="guideTitle">Panduan Penggunaan Website</h2>
+          <p class="guide-meta" id="guideMeta">Modul Interaktif Portal v25b · 17&nbsp;halaman · PDF&nbsp;5,0&nbsp;MB</p>
+        </div>
+        <button type="button" class="modal-close" id="guideCloseBtn" onclick="closeGuideModal()" aria-label="Tutup panduan">&times;</button>
+      </div>
+
+      <div class="guide-toolbar">
+        <p class="guide-summary">
+          Panduan mengoperasikan Dashboard BIM 8D Power BI (4 halaman, mode Desktop dan Mobile), Info Lapangan Live (cuaca, prakiraan 24 jam, batas angin SWA 8,0 m/s), dan Mode Edit HSE.
+        </p>
+        <div class="guide-actions" id="guideActions">
+          <a class="btn btn-navy" id="guideDownloadBtn" href="docs/Modul_Panduan_Interaktif_Website_BIM8D_K3_v25b.pdf" download="Modul_Panduan_Interaktif_Website_BIM8D_K3_v25b.pdf">
+            <svg class="ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5"/><path d="M5 7.5 8 10.5 11 7.5"/><path d="M2.5 12.5h11"/></svg>
+            <span>Unduh PDF (5,0 MB)</span>
+          </a>
+          <a class="btn btn-ghost" id="guideOpenTabBtn" href="docs/Modul_Panduan_Interaktif_Website_BIM8D_K3_v25b.pdf" target="_blank" rel="noopener noreferrer">
+            <svg class="ui-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5h4v4"/><path d="M13.5 2.5 7.5 8.5"/><path d="M12.5 9v3.5a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1H7"/></svg>
+            <span>Buka di Tab Baru</span>
+          </a>
+        </div>
+      </div>
+
+      <p class="guide-empty" id="guideEmptyState" role="status" hidden>
+        Tautan dokumen panduan belum diatur di <code>config.js</code> (<code>GUIDE_PDF_URL</code>). Hubungi administrator portal untuk memperbarui berkas panduan.
+      </p>
+
+      <div class="guide-body" id="guideBody">
+        <p class="guide-mobile-note" id="guideMobileNote">
+          Pratinjau PDF langsung tersedia di layar desktop. Di ponsel atau tablet, pilih <strong>Unduh PDF</strong>, <strong>Buka di Tab Baru</strong>, atau ketuk bab di daftar isi untuk membuka halaman terkait.
+        </p>
+
+        <aside class="guide-toc-pane" aria-label="Daftar isi panduan 17 halaman">
+          <div class="guide-pane-head">
+            <h3>Daftar Isi (17 Halaman)</h3>
+            <p class="guide-pane-hint" id="guideTocHint">Pilih bab untuk berpindah halaman pada pratinjau PDF.</p>
+          </div>
+          <nav class="guide-toc-nav" aria-label="Daftar bab panduan">
+            <ol class="guide-toc-list" id="guideTocList"></ol>
+          </nav>
+        </aside>
+
+        <div class="guide-preview-pane" id="guidePreviewPane">
+          <div class="guide-preview-bar">
+            <span class="guide-preview-label" id="guidePreviewLabel">Hal. 1 · Sampul</span>
+            <button type="button" class="btn-mini" id="guideReloadPreviewBtn">Muat ulang pratinjau</button>
+          </div>
+          <div class="guide-frame-wrap" id="guideFrameWrap">
+            <div class="guide-status" id="guidePreviewStatus" role="status" aria-live="polite" hidden>
+              <div class="embed-status-card">
+                <span class="embed-spinner" id="guideSpinner" aria-hidden="true"></span>
+                <p class="embed-status-text" id="guideStatusText">Memuat pratinjau PDF (5,0 MB)...</p>
+                <div class="embed-status-actions" id="guideErrorActions" hidden>
+                  <button type="button" class="btn btn-ghost" id="guideRetryBtn">Coba lagi</button>
+                  <a class="btn btn-navy" id="guideStatusOpenBtn" href="docs/Modul_Panduan_Interaktif_Website_BIM8D_K3_v25b.pdf" target="_blank" rel="noopener noreferrer">Buka di Tab Baru</a>
+                </div>
+              </div>
+            </div>
+            <iframe
+              id="guidePdfFrame"
+              class="guide-pdf-frame"
+              title="Pratinjau PDF Panduan Penggunaan Website BIM 8D K3"
+              width="800"
+              height="600"
+            ></iframe>
+          </div>
+        </div>
+      </div>
     </div>
   </dialog>
 
@@ -389,7 +475,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=25b"></script>
-  <script src="app.js?v=25b"></script>
+  <script src="config.js?v=25c"></script>
+  <script src="app.js?v=25c"></script>
 </body>
 </html>
